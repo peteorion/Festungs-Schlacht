@@ -82,8 +82,8 @@ test('Härte hebt die Punktgrenze, Schmuck ist keine neue Fassung', async () => 
   const [a, b] = await paar();
   await a.ruf('stand', { top: [{ ...reise(1e6, 30), r: 3 }, reise(1e6, 30)], burg: burg() });
   const f = (await b.ruf('stand')).freunde[0]; assert.equal(f.top[0].r, 3); assert.ok(Math.abs(f.top[0].p / f.top[1].p - 1.3) < .01);
-  await a.ruf('stand', { burg: { ...burg(), stil: { insel: 'eis', flagge: '<b>' } } });
-  const g = (await b.ruf('stand')).freunde[0].burg; assert.equal(g.z, f.burg.z); assert.deepEqual(g.stil, { insel: 'eis', flagge: 'rot' });
+  await a.ruf('stand', { burg: { ...burg(), stil: { insel: 'eis', farbe: 'blau', symbol: '<b>', tier: ['schaf'], hut: 'eis', x: 1 } } });
+  const g = (await b.ruf('stand')).freunde[0].burg; assert.equal(g.z, f.burg.z); assert.deepEqual(g.stil, { insel: 'eis', tier: 'schaf', hut: 'eis', farbe: 'blau', zweit: 'weiss', muster: 'uni', symbol: 'kein' });
 });
 test('Duelle: Regeln werden geprüft, jede Fassung zählt einmal', async () => {
   const [a, b] = await paar(), c = await kind();

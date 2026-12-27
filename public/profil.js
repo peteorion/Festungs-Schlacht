@@ -5,7 +5,7 @@
 const { KOMBI, HAERTE_MAX, SCHMUCK, pruefeStil, tagHeute, KLASSEN, REIHENFOLGE, SAMMLUNG, AB_STUFE, START_DECK, DECK_MAX, stufeAus, xpFuer, punkteFuer } = Regeln;
 const KEY = 'festungs-schlacht-profil';
 const lies = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
-let p = { name: '', klasse: 'bau', deck: {}, zeit: 0, laeufe: {}, buch: {}, stil: pruefeStil(), duelle: 0 };
+let p = { name: '', klasse: 'bau', deck: {}, zeit: 0, laeufe: {}, buch: {}, stil: pruefeStil(), duelle: 0, boss: 0 };
 let db = null, ich = null, geladen = false, laeuft = false, nochmal = false, fremde = [], fremdeTage = [];
 const zahl = (x, max) => Math.max(0, Math.min(max, Math.round(Number(x) || 0)));
 const text = x => String(x ?? '').slice(0, 14);
@@ -16,7 +16,7 @@ function mische(q) { // zwei Stände zusammenführen: Läufe vereinigen, sonst g
   if (!q || typeof q !== 'object') return;
   for (const [id, l] of Object.entries(q.laeufe || {})) p.laeufe[id] = p.laeufe[id] && p.laeufe[id].n ? p.laeufe[id] : sauber(l);
   for (const id in KOMBI) if (q.buch?.[id]) p.buch[id] = 1;
-  p.duelle = Math.max(p.duelle, zahl(q.duelle, 1e6));
+  p.duelle = Math.max(p.duelle, zahl(q.duelle, 1e6)); p.boss = Math.max(p.boss, zahl(q.boss, 6));
   if ((q.zeit || 0) > p.zeit) { p.stil = pruefeStil(q.stil); p.zeit = q.zeit; p.name = text(q.name); p.klasse = KLASSEN[q.klasse] ? q.klasse : 'bau'; p.deck = {}; for (const k of REIHENFOLGE) if (Array.isArray(q.deck?.[k])) p.deck[k] = q.deck[k].filter(t => SAMMLUNG.includes(t)); }
 }
 function lokal() { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* ohne Speicher spielbar */ } }
@@ -49,7 +49,7 @@ if (alt && !p.laeufe.alt) { let x = 0, q = 0; for (let l = 1; l <= alt; l++) { c
 
 const xp = () => Object.values(p.laeufe).reduce((a, l) => a + l.x, 0);
 const laeufe = () => Object.values(p.laeufe);
-const stand = { level: () => Math.max(0, ...laeufe().map(l => l.l)), tage: () => laeufe().filter(l => l.t).length, buch: () => Object.keys(p.buch).length, stufe: () => stufeAus(xp()).stufe, duelle: () => p.duelle, haerte: () => Math.max(0, ...laeufe().filter(l => l.l >= 30).map(l => l.r || 0)) };
+const stand = { level: () => Math.max(0, ...laeufe().map(l => l.l)), tage: () => laeufe().filter(l => l.t).length, buch: () => Object.keys(p.buch).length, stufe: () => stufeAus(xp()).stufe, duelle: () => p.duelle, boss: () => Math.max(p.boss, Math.floor(stand.level() / 5)), haerte: () => Math.max(0, ...laeufe().filter(l => l.l >= 30).map(l => l.r || 0)) };
 const siege = () => Object.values(p.laeufe).filter(l => l.l >= 30).length;
 globalThis.Profil = {
   get klasse() { return this.frei(p.klasse) ? p.klasse : 'bau'; }, set klasse(k) { p.klasse = k; sichern(); },
@@ -58,6 +58,7 @@ globalThis.Profil = {
   // höchste wählbare Härte: eine mehr als die höchste, die schon geschafft ist
   haerte: () => siege() ? Math.min(HAERTE_MAX, 1 + stand.haerte()) : 0,
   kennt: id => !!p.buch[id], entdecke(id) { p.buch[id] = 1; sichern(); }, buch: stand.buch,
+  bossSieg(n) { if (n > p.boss) { p.boss = n; sichern(); } },
   duellSieg() { p.duelle++; sichern(); },
   schmuckFrei: (art, id) => { const w = SCHMUCK[art][id].wer; return !w || stand[w[0]]() >= w[1]; },
   get stil() { const s = { ...p.stil }; for (const a in SCHMUCK) if (!this.schmuckFrei(a, s[a])) s[a] = Object.keys(SCHMUCK[a])[0]; return s; }, setStil(art, id) { p.stil = { ...p.stil, [art]: id }; sichern(); },

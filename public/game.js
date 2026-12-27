@@ -1,6 +1,6 @@
 // Ablauf, Bedienung und Darstellung. Regeln: sim.js, Zeichnungen: art.js
 {
-const { KOMBI, kombisIn, WETTER, wetterFuer, inselform, HAERTE, HAERTE_MAX, SCHMUCK, rng, N, LEVELS, START, TYPES, PARTS, STUFEN, upCost, worth, SCHATZ, FLUCH, mods, WELTEN, weltOf, FAEHIG, FSTUFE, KLASSEN, REIHENFOLGE, AB_STUFE, START_DECK, DECK_MAX, DECK_MIN, stufeAus, xpFuer, punkteFuer, enemyFor, reward, weltkarte, zufallAus, mix, tagHeute, tagesPlan, DUELL, duellTeile, burgKosten, pruefeBurg, burgAlsGegner, near, laneTarget, imFeld, feldMitte, Battle } = Regeln;
+const { KOMBI, kombisIn, WETTER, wetterFuer, inselform, HAERTE, HAERTE_MAX, SCHMUCK, hutVon, rng, N, LEVELS, START, TYPES, PARTS, STUFEN, upCost, worth, SCHATZ, FLUCH, mods, WELTEN, weltOf, FAEHIG, FSTUFE, KLASSEN, REIHENFOLGE, AB_STUFE, START_DECK, DECK_MAX, DECK_MIN, stufeAus, xpFuer, punkteFuer, enemyFor, reward, weltkarte, zufallAus, mix, tagHeute, tagesPlan, DUELL, duellTeile, burgKosten, pruefeBurg, burgAlsGegner, near, laneTarget, imFeld, feldMitte, Battle } = Regeln;
 const { INK, iso, shape, ell } = Kunst;
 const $ = id => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -212,9 +212,9 @@ function drawIsland(side, dt) {
   const I = isl[side], kampf = battle && (phase === 'kampf' || phase === 'ende');
   const list = !kampf && phase === 'ende' ? [] : kampf ? battle.units[side] : side ? foe.parts : phase === 'start' ? DEMO : run.parts;
   c.save(); c.translate(I.x, I.y + bob(side)); c.scale(I.s, I.s);
-  const stil = side ? null : Profil.stil, fahne = side ? foe.flagge : stil.flagge;
+  const stil = side ? foe.stil : Profil.stil;
   Kunst.island(c, side ? foe.look : stil.insel, calm ? 0 : T, side ? foe.figur : null);
-  if (fahne) { const [x, y] = iso(-N / 2, -N / 2); c.save(); c.translate(x, y + 10); Kunst.flagge(c, fahne, calm ? 0 : T); c.restore(); }
+  if (stil) { const [x, y] = iso(-N / 2, -N / 2); c.save(); c.translate(x, y + 10); Kunst.flagge(c, stil, calm ? 0 : T); c.restore(); }
   const F = form(side); if (F) {
     for (const k of F.loch) { const [x, y] = cellFlach(side, k % N, Math.floor(k / N)); Kunst.loch(c, x, y, Kunst.HIMMEL[himmel][1]); }
     for (const k of [...F.huegel].sort((a, b) => cellFlach(side, a % N, Math.floor(a / N))[1] - cellFlach(side, b % N, Math.floor(b / N))[1])) { const [x, y] = cellFlach(side, k % N, Math.floor(k / N)); Kunst.huegel(c, x, y, HOCH, side ? foe.look : stil.insel); }
@@ -241,9 +241,9 @@ function drawIsland(side, dt) {
   // Bodenplatten zuerst, damit keine ein Gebäude verdeckt: Stufe 2 blau, Stufe 3 gold
   for (const u of list) if (u.type !== 'kern' && ((u.st || 1) > 1 || stufen) && !(kampf && u.hp <= 0) && u !== (drag?.moved && drag.p)) { mark(u, PLATTE[u.st || 1], 3); }
   if (phase === 'bau' && sel?.side === side) { const [x, y] = cell(side, sel.p.x, sel.p.d); shape(c, [[x - 47, y], [x, y + 23.5], [x + 47, y], [x, y - 23.5]], null, 9); c.strokeStyle = '#fff'; c.lineWidth = 4; c.stroke(); }
-  const leute = bewohner(side, list, dt, kampf);
+  const leute = bewohner(side, list, dt, kampf, stil?.tier);
   for (const u of order(side, [...list, ...leute])) {
-    if (u.mensch) { const [x, y] = menschOrt(side, u); c.save(); c.translate(x, y); Kunst.mensch(c, { ...u, t: calm ? 0 : T, feind: side }); c.restore(); continue; }
+    if (u.mensch) { const [x, y] = menschOrt(side, u); c.save(); c.translate(x, y); if (u.art) Kunst.tier(c, { ...u, t: calm ? 0 : T }); else Kunst.mensch(c, { ...u, t: calm ? 0 : T, feind: side }); c.restore(); continue; }
     if (drag?.moved && u === drag.p) continue;
     const [x, y] = cell(side, u.x, u.d);
     c.save(); c.translate(x, y);
@@ -253,7 +253,7 @@ function drawIsland(side, dt) {
     const pop = u.pop ? Math.min(1, (T - u.pop) * 6) : 1; if (pop < 1) c.scale(1.25 - pop * .25, .5 + pop * .5);
     if (stufen && u.type !== 'kern') { c.translate(0, 5); c.scale(.66, .66); }
     if (u.type === 'holz' || u.type === 'stein') mauer(u.type);
-    else Kunst.part(c, u.type, { t: calm ? 0 : T, dir: side ? -1 : 1, enemy: side, hut: side ? foe.hut : KLASSEN[run?.klasse || 'bau'].hut, boss: side && (foe.boss || foe.art === 'elite') && (foe.look === 'schiff' ? 'schiff' : 'krone'), kick: u.kick ?? 9, stun: u.stun || 0, frac: kampf ? u.hp / u.max : 1, seed: u.x * 1.3 + u.d * 2.1 });
+    else Kunst.part(c, u.type, { t: calm ? 0 : T, dir: side ? -1 : 1, enemy: side, hut: side ? foe.hut : hutVon(stil, run?.klasse || 'bau'), boss: side && (foe.boss || foe.art === 'elite') && (foe.look === 'schiff' ? 'schiff' : 'krone'), kick: u.kick ?? 9, stun: u.stun || 0, frac: kampf ? u.hp / u.max : 1, seed: u.x * 1.3 + u.d * 2.1 });
     if (kampf) {
       if (u.eis > 0) { c.globalAlpha = .6; shape(c, [[-34, 8], [-36, -52], [-14, -68], [30, -58], [36, 4], [4, 18]], '#a8e4ff', 3); c.globalAlpha = 1; }
       else if (u.frost > 0) for (const [a, b] of [[-20, -8], [18, -14], [2, 4]]) ell(c, a, b, 6, 5, '#eafaff', 2);
@@ -287,11 +287,12 @@ function drawIsland(side, dt) {
 // Laufen über freie Felder, hämmern im Kampf an beschädigten Gebäuden und jubeln beim Sieg. Nur fürs Auge.
 const volk = [[], []];
 const menschOrt = (side, m) => { const a = cell(side, m.von[0], m.von[1]), b = cell(side, m.nach[0], m.nach[1]); return [a[0] + (b[0] - a[0]) * m.p, a[1] + (b[1] - a[1]) * m.p]; };
-function bewohner(side, list, dt, kampf) {
+function bewohner(side, list, dt, kampf, tier) { // der fünfte ist das Maskottchen
   if (phase === 'bau' && plan) return [];
   const V = volk[side], da = new Set(list.filter(u => !(kampf && u.hp <= 0)).map(u => u.x + u.d * N)), frei = (x, d) => x >= 0 && x < N && d >= 0 && d < N && !da.has(x + d * N) && !istLoch(side, x, d);
-  while (V.length < 4) V.push({ mensch: 1, nr: V.length, von: null, nach: null, p: 0, warte: Math.random() * 2 });
+  while (V.length < 5) V.push({ mensch: 1, nr: V.length, von: null, nach: null, p: 0, warte: Math.random() * 2 });
   const jubel = phase === 'ende' && battle && (battle.over === 'sieg') === !side;
+  V[4].art = tier && tier !== 'kein' ? tier : null;
   for (const m of V) {
     if (!m.nach || !frei(...m.nach)) { // neuer Platz, wenn dort gebaut wurde
       const f = []; for (let x = 0; x < N; x++) for (let d = 0; d < N; d++) if (frei(x, d)) f.push([x, d]);
@@ -300,13 +301,14 @@ function bewohner(side, list, dt, kampf) {
     m.weg = false; m.jubel = jubel; m.eilig = kampf && phase === 'kampf'; m.hammer = false;
     if (m.p < 1) m.p = Math.min(1, m.p + dt * (m.eilig ? 1.6 : .7));
     else if (!jubel) {
-      const [x, d] = m.nach, kaputt = m.eilig && list.find(u => u.hp > 0 && u.hp < u.max && Math.abs(u.x - x) + Math.abs(u.d - d) === 1);
+      const [x, d] = m.nach, kaputt = m.eilig && !m.art && list.find(u => u.hp > 0 && u.hp < u.max && Math.abs(u.x - x) + Math.abs(u.d - d) === 1);
       if (kaputt) m.hammer = true;
       if ((m.warte -= dt) <= 0) { m.warte = kaputt ? 2 : m.eilig ? .1 : .5 + Math.random() * 3; const z = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [x + a, d + b]).filter(q => frei(...q)); if (z.length) { m.von = m.nach; m.nach = pickOne(z); m.p = 0; } }
     }
     m.x = m.von[0] + (m.nach[0] - m.von[0]) * m.p; m.d = m.von[1] + (m.nach[1] - m.von[1]) * m.p; m.laeuft = m.p < 1;
+    if (m.art && m.laeuft) m.links = cell(side, ...m.nach)[0] < cell(side, ...m.von)[0];
   }
-  return V.filter(m => !m.weg);
+  return V.filter(m => !m.weg && (m.nr < 4 || m.art));
 }
 function zeichneWetter(w) { // Regen, Schnee, Wind oder flimmernde Hitze über dem ganzen Bild
   const t = calm ? 1 : T; c.lineCap = 'round';
@@ -385,7 +387,7 @@ function drawKarte() {
     c.restore(); c.globalAlpha = 1;
     if (geht || boss) { c.font = '400 16px "Lilita One","Arial Black",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 5; c.strokeStyle = INK; const ty = y + 36 * q; c.strokeText(ART[k.art], x, ty); c.fillStyle = k.art === 'elite' || boss ? '#ffb3bb' : ruhig(k.art) ? '#ffe36b' : '#fff'; c.fillText(ART[k.art], x, ty); }
   }));
-  const [x, y, s] = run.pos ? kartenOrt(run.pos.r, run.pos.c) : start; c.save(); c.translate(x, y - (run.pos ? 34 * s : 0)); c.scale(s * .8, s * .8); Kunst.part(c, 'kern', { t: calm ? 0 : T, dir: 1, hut: KLASSEN[run.klasse].hut }); c.restore();
+  const [x, y, s] = run.pos ? kartenOrt(run.pos.r, run.pos.c) : start; c.save(); c.translate(x, y - (run.pos ? 34 * s : 0)); c.scale(s * .8, s * .8); Kunst.part(c, 'kern', { t: calm ? 0 : T, dir: 1, hut: hutVon(Profil.stil, run.klasse) }); c.restore();
 }
 function karte() {
   phase = 'karte'; battle = null; pick = sel = drag = zuletzt = null; fx = []; run.ort = null;
@@ -713,6 +715,7 @@ function ergebnis() {
     const d = battle.dmg[0], best = Object.keys(d).filter(k => TYPES[k]).sort((a, b) => d[b] - d[a])[0];
     run.wahl = { karten: 0, rest: art === 'normal' ? 1 : 2, text: `+${g} Gold${herz ? ' und ein Herz' : ''}!${esel ? ` Davon ${esel} von deinen Goldeseln.` : ''}${frei ? ' Alle Flüche sind verschwunden.' : ''}${best ? ` Dein Held: ${TYPES[best].name} mit ${Math.round(d[best])} Schaden.` : ''}`, boss, elite: art === 'elite' };
     if (boss) run.tausch = mix(Object.keys(FAEHIG).filter(k => (!FAEHIG[k].klasse || FAEHIG[k].klasse === run.klasse) && k !== run.faeh.off.id && k !== run.faeh.def.id), zufall('tausch')).slice(0, 3);
+    if (boss) { const vorher = schmuckListe(); Profil.bossSieg(weltOf(run.level) + 1); run.wahl.neu = schmuckListe().filter(q => !vorher.includes(q)); }
     weiter(art); run.wahl.karten = ziehe(); save(); karten();
   } else {
     S.verloren(); run.leben--; const grund = grundText();
@@ -727,7 +730,7 @@ function ergebnis() {
 const kopfAus = () => { $('leben').innerHTML = Array.from({ length: maxLeben() }, () => HERZ(0)).join(''); };
 function karten() {
   kopf(); const w = run.wahl;
-  const d = blatt(`<h2>${w.boss ? 'Boss besiegt!' : w.elite ? 'Elite besiegt!' : 'Gewonnen!'}</h2><p>${esc(w.text)}<br><b>${w.rest > 1 ? 'Wähle zwei Karten, erst die eine:' : 'Wähle eine Karte:'}</b></p><div class="karten n${w.karten.length}">${w.karten.map(t => {
+  const d = blatt(`<h2>${w.boss ? 'Boss besiegt!' : w.elite ? 'Elite besiegt!' : 'Gewonnen!'}</h2><p>${esc(w.text)}<br><b>${w.rest > 1 ? 'Wähle zwei Karten, erst die eine:' : 'Wähle eine Karte:'}</b></p>${w.neu?.length ? `<div class="liste klein andenken">${w.neu.map(neuerSchmuck).join('')}</div>` : ''}<div class="karten n${w.karten.length}">${w.karten.map(t => {
     const neu = !run.types.includes(t); return `<button data-t="${t}">${icon(t)}<b>${esc(TYPES[t].name.replace('-', '-\u200b'))}</b><em class="${neu ? 'neu' : ''}">${neu ? 'Neu!' : run.star[t] ? `+${run.star[t] * 25} % wird +${run.star[t] * 25 + 25} %` : '+25 % stärker'}</em><span>${esc(TYPES[t].text)}</span></button>`;
   }).join('')}</div><p style="margin:10px 0 0">Eins davon bekommst du sofort gratis dazu. Verstärkungen gelten für alle Gebäude dieser Art und addieren sich.</p>`);
   d.querySelectorAll('.karten button').forEach(b => b.onclick = () => {
@@ -750,11 +753,12 @@ function abschluss(sieg, grund) { // Reise zu Ende: Erfahrung gutschreiben, in d
   const neu = Object.keys(AB_STUFE).filter(t => AB_STUFE[t] > vorher && AB_STUFE[t] <= jetzt.stufe), kl = REIHENFOLGE.filter(k => Profil.frei(k) && !klassen.includes(k));
   if (neu.length || kl.length) S.schatz();
   blatt(`<h2>${sieg ? 'Du hast das Spiel gewonnen!' : `${geschafft} ${geschafft === 1 ? 'Level' : 'Level'} geschafft!`}</h2>${grund}<p><b class="zahl gross-zahl">${pk.toLocaleString('de-DE')} Punkte</b><br>+${x} Erfahrung${jetzt.stufe > vorher ? `, du bist jetzt Stufe ${jetzt.stufe}!` : ''}</p>${balken(jetzt)}
-    ${kl.length || neu.length || Profil.haerte() > hart || schmuckListe().length > schmuck.length ? `<div class="liste">${Profil.haerte() > hart ? `<div class="neu">${icon('kessel')}<p><b>Härte ${Profil.haerte()} ist frei!</b><br>${esc(HAERTE[Profil.haerte()])} Dafür gibt es mehr Punkte.</p></div>` : ''}${schmuckListe().filter(q => !schmuck.includes(q)).map(q => `<div class="neu">${icon('schmuck:' + q)}<p><b>Neuer Schmuck: ${esc(SCHMUCK[q.split('/')[0]][q.split('/')[1]].name)}</b><br>Zu finden unter „Schmücken“.</p></div>`).join('')}${kl.map(k => `<div class="neu">${icon('k:' + KLASSEN[k].hut)}<p><b>Neue Klasse: ${KLASSEN[k].name}!</b><br>${esc(KLASSEN[k].bonus)}</p></div>`).join('')}${neu.map(t => `<div>${icon(t)}<p><b>Neu für dein Deck: ${esc(TYPES[t].name)}</b><br>${esc(TYPES[t].text)}</p></div>`).join('')}</div>` : ''}
+    ${kl.length || neu.length || Profil.haerte() > hart || schmuckListe().length > schmuck.length ? `<div class="liste">${Profil.haerte() > hart ? `<div class="neu">${icon('kessel')}<p><b>Härte ${Profil.haerte()} ist frei!</b><br>${esc(HAERTE[Profil.haerte()])} Dafür gibt es mehr Punkte.</p></div>` : ''}${schmuckListe().filter(q => !schmuck.includes(q)).map(neuerSchmuck).join('')}${kl.map(k => `<div class="neu">${icon('k:' + KLASSEN[k].hut)}<p><b>Neue Klasse: ${KLASSEN[k].name}!</b><br>${esc(KLASSEN[k].bonus)}</p></div>`).join('')}${neu.map(t => `<div>${icon(t)}<p><b>Neu für dein Deck: ${esc(TYPES[t].name)}</b><br>${esc(TYPES[t].text)}</p></div>`).join('')}</div>` : ''}
     <label for="name">Dein Name für die Bestenliste</label><input id="name" maxlength="14" autocomplete="off" value="${esc(Profil.name)}" placeholder="Spitzname"><div class="reihe"><button class="gross" id="weiter">${tag ? 'Vergleichen' : 'Neue Reise'}</button><button id="best">Bestenliste</button></div>`);
   const merke = () => Profil.benenne(id, $('name').value); $('name').onchange = merke;
   $('weiter').onclick = () => { merke(); run = altesSpiel(load('-reise')); if (tag) tagesSheet(tag); else klassenSheet(); }; $('best').onclick = () => { merke(); listenSheet(id); };
 }
+const neuerSchmuck = q => { const [a, i] = q.split('/'), s = SCHMUCK[a][i]; return `<div class="neu">${icon('schmuck:' + q)}<p><b>${a === 'hut' && s.wer?.[0] === 'boss' ? 'Andenken' : 'Neuer Schmuck'}: ${esc(s.name)}${a === 'symbol' || a === 'muster' ? ' für die Flagge' : ''}</b><br>Zu finden unter „Schmücken“.</p></div>`; };
 const schmuckListe = () => Object.keys(SCHMUCK).flatMap(a => Object.keys(SCHMUCK[a]).filter(i => Profil.schmuckFrei(a, i)).map(i => a + '/' + i));
 function klassenSheet(k = Profil.klasse, h = Math.min(load('-haerte') || 0, Profil.haerte())) {
   const max = Profil.haerte();
@@ -796,9 +800,14 @@ function buchSheet() {
   blatt(`<h2>Sammelbuch</h2><p>Manche Gebäude werden zu etwas Neuem, wenn sie direkt nebeneinander stehen. <b>${da.length} von ${L.length} entdeckt</b></p>
     <div class="liste buch">${L.map(([id, K]) => Profil.kennt(id) ? `<div>${icon(K.a)}${icon(K.b)}<p><b>${K.name}</b><br>${esc(K.text)}</p></div>` : `<div class="fehlt">${icon('frage')}<p><b>${K.klasse ? `Geheimnis (${KLASSEN[K.klasse].name})` : 'Geheimnis'}</b><br>${esc(K.rat)}</p></div>`).join('')}</div><button class="gross" id="ok">Zurück</button>`); $('ok').onclick = titel;
 }
-function schmuckSheet(info = '') {
-  const jetzt = Profil.stil, d = blatt(`<h2>Festung schmücken</h2><p class="dinfo">${info || 'Such dir aus, wie deine Insel aussieht. Schmuck macht nicht stärker, nur schöner.'}</p>${Object.entries({ insel: 'Insel', flagge: 'Flagge' }).map(([a, n]) => `<h3>${n}</h3><div class="deck">${Object.entries(SCHMUCK[a]).filter(([, q]) => globalThis.Freunde || q.wer?.[0] !== 'duelle').map(([id, q]) => { const frei = Profil.schmuckFrei(a, id); return `<button data-a="${a}" data-i="${id}" class="${jetzt[a] === id ? 'an' : ''} ${frei ? '' : 'zu'}" aria-pressed="${jetzt[a] === id}">${icon(`schmuck:${a}/${id}`)}<b>${esc(q.name)}</b></button>`; }).join('')}</div>`).join('')}<button class="gross" id="ok">Fertig</button>`);
-  d.querySelectorAll('.deck button').forEach(b => b.onclick = () => { const { a, i } = b.dataset, y = d.scrollTop; if (Profil.schmuckFrei(a, i)) { Profil.setStil(a, i); S.setzen(); schmuckSheet(); } else { S.nein(); schmuckSheet(`<b>${esc(SCHMUCK[a][i].name)}:</b> ${esc(SCHMUCK[a][i].text)}`); } $('decke').scrollTop = y; });
+const REITER = { insel: ['Insel', { insel: '' }], tier: ['Tier', { tier: '' }], hut: ['Kostüm', { hut: '' }], flagge: ['Flagge', { farbe: 'Farbe', zweit: 'Zweite Farbe', muster: 'Muster', symbol: 'Symbol' }] };
+function schmuckSheet(info = '', reiter = 'insel') {
+  const jetzt = Profil.stil, bunt = a => a === 'farbe' || a === 'zweit', ohne = jetzt.muster === 'uni' || jetzt.muster === 'bunt';
+  const HINWEIS = { insel: 'Such dir aus, wie deine Insel aussieht. Schmuck macht nicht stärker, nur schöner.', tier: 'Dein Maskottchen läuft über die Insel und jubelt mit dir.', hut: 'Verkleide deinen Kristall. Jeder Boss lässt ein Andenken da.', flagge: 'Bau dir deine eigene Flagge aus Farben, Muster und Symbol.' };
+  const d = blatt(`<h2>Festung schmücken</h2><div class="schau"><canvas id="schau" width="640" height="400" aria-hidden="true"></canvas><div class="reiter">${Object.entries(REITER).map(([r, [n]]) => `<button data-r="${r}" class="${r === reiter ? 'an' : ''}" aria-pressed="${r === reiter}">${n}</button>`).join('')}</div><p class="dinfo" aria-live="polite">${info || HINWEIS[reiter]}</p></div>${Object.entries(REITER[reiter][1]).filter(([a]) => a !== 'zweit' || !ohne).map(([a, n]) => `${n ? `<h3>${n}</h3>` : ''}<div class="deck ${bunt(a) ? 'farben' : ''}">${Object.entries(SCHMUCK[a]).filter(([, q]) => globalThis.Freunde || q.wer?.[0] !== 'duelle').map(([id, q]) => { const frei = Profil.schmuckFrei(a, id), an = jetzt[a] === id; return `<button data-a="${a}" data-i="${id}" class="${an ? 'an' : ''} ${frei ? '' : 'zu'}" aria-pressed="${an}" ${bunt(a) ? `aria-label="${esc(q.name)}" style="--f:${Kunst.FARBE[id]}"` : ''}>${bunt(a) ? '' : `${icon(a === 'hut' && id === 'klasse' ? 'k:' + KLASSEN[Profil.klasse].hut : `schmuck:${a}/${id}/${jetzt.farbe}/${jetzt.zweit}`)}<b>${esc(q.name)}</b>`}</button>`; }).join('')}</div>`).join('')}<button class="gross" id="ok">Fertig</button>`);
+  const k = $('schau').getContext('2d'); if (reiter === 'flagge') { k.translate(195, 372); k.scale(3.3, 3.3); Kunst.flagge(k, jetzt, .3); } else { k.translate(320, 222); k.scale(.6, .6); Kunst.vorschau(k, jetzt, hutVon(jetzt, Profil.klasse), 0); }
+  d.querySelectorAll('.reiter button').forEach(b => b.onclick = () => schmuckSheet('', b.dataset.r));
+  d.querySelectorAll('.deck button').forEach(b => b.onclick = () => { const { a, i } = b.dataset, y = d.scrollTop; if (Profil.schmuckFrei(a, i)) { Profil.setStil(a, i); S.setzen(); schmuckSheet('', reiter); } else { S.nein(); schmuckSheet(`<b>${esc(SCHMUCK[a][i].name)}:</b> ${esc(SCHMUCK[a][i].text)}`, reiter); } $('decke').scrollTop = y; });
   $('ok').onclick = () => { const b = globalThis.Freunde && load('-duell'); if (b) Freunde.stil(Profil.stil); titel(); };
 }
 // ---------- Reise des Tages ----------
@@ -856,5 +865,5 @@ run = altesSpiel(run); if (run) setHimmelStill(WELTEN[weltOf(run.level)].look);
 addEventListener('resize', resize); addEventListener('contextmenu', e => e.target === cv && e.preventDefault());
 new ResizeObserver(() => calm && place(1)).observe($('buehne'));
 titel(); resize(); Profil.verbinde(() => { if (phase === 'start' && $('decke').classList.contains('start')) titel(); }); requestAnimationFrame(loop);
-globalThis.Spiel = { fortsetzen, oberflaeche: { blatt, icon, esc, S, titel, rang, duell }, get run() { return run; }, get battle() { return battle; }, get phase() { return phase; }, get zielt() { return zielt; }, at, tick, kartenOrt, offen, reihe, bau, karte, set foe(f) { foe = f; } }; // für Tests
+globalThis.Spiel = { fortsetzen, oberflaeche: { blatt, icon, esc, S, titel, rang, duell }, get run() { return run; }, get foe() { return foe; }, get battle() { return battle; }, get phase() { return phase; }, get zielt() { return zielt; }, at, tick, kartenOrt, offen, reihe, bau, karte, set foe(f) { foe = f; } }; // für Tests
 }

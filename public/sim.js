@@ -309,6 +309,7 @@ function tagesPlan(tag) {
 
 // ---------- Schmuck ----------
 // Sieht nur gut aus. wer = Bedingung zum Freischalten, geprüft mit dem Stand aus profil.js
+const FARBEN = erste => Object.fromEntries([[erste], ...Object.entries({ rot: 'Rot', orange: 'Orange', gelb: 'Gelb', gruen: 'Grün', blau: 'Blau', lila: 'Lila', rosa: 'Rosa', weiss: 'Weiß', nacht: 'Nachtblau' })].map(([k, name], i, L) => [k, { name: name || L.find(q => q[0] === k && q[1])[1] }]));
 const SCHMUCK = {
   insel: {
     meine:  { name: 'Grüne Wiese' },
@@ -318,17 +319,54 @@ const SCHMUCK = {
     eis:    { name: 'Eisinsel', wer: ['level', 20], text: 'Schaffe Level 20.' },
     sturm:  { name: 'Nachtinsel', wer: ['level', 30], text: 'Besiege den Drachen.' },
   },
-  flagge: {
-    rot:     { name: 'Rote Flagge' },
-    blau:    { name: 'Blaue Flagge' },
-    huhn:    { name: 'Hühnerflagge', wer: ['buch', 2], text: 'Entdecke 2 Kombinationen.' },
-    stern:   { name: 'Sternenflagge', wer: ['stufe', 5], text: 'Erreiche Erfahrungsstufe 5.' },
-    schwert: { name: 'Duellflagge', wer: ['duelle', 1], text: 'Besiege die Festung eines Freundes.' },
-    krone:   { name: 'Kronenflagge', wer: ['haerte', 1], text: 'Gewinne eine Reise mit Härte 1.' },
-    bunt:    { name: 'Bunte Flagge', wer: ['buch', 9], text: 'Entdecke 9 Kombinationen.' },
+  tier: {
+    schaf:   { name: 'Schaf' },
+    pinguin: { name: 'Pinguin' },
+    hund:    { name: 'Roboterhund', wer: ['stufe', 4], text: 'Erreiche Erfahrungsstufe 4.' },
+    drache:  { name: 'Babydrache', wer: ['level', 15], text: 'Schaffe Level 15.' },
+    kein:    { name: 'Kein Tier' },
+  },
+  hut: { // Kostüm für den Kristallkern; boss = Andenken an den so vielten Boss
+    klasse:  { name: 'Klassenhut' },
+    sonne:   { name: 'Sonnenbrille' },
+    party:   { name: 'Partyhut', wer: ['tage', 1], text: 'Spiele eine Reise des Tages.' },
+    zauber:  { name: 'Zaubererhut', wer: ['buch', 3], text: 'Entdecke 3 Kombinationen.' },
+    krone:   { name: 'Goldkrone', wer: ['stufe', 8], text: 'Erreiche Erfahrungsstufe 8.' },
+    schiff:  { name: 'Piratenhut', wer: ['boss', 1], text: 'Andenken an Kapitän Knallbart. Besiege ihn in Level 5.' },
+    chili:   { name: 'Chilikrone', wer: ['boss', 2], text: 'Andenken an König Pfefferonius. Besiege ihn in Level 10.' },
+    huhn:    { name: 'Hühnerhut', wer: ['boss', 3], text: 'Andenken an Königin Gackerina. Besiege sie in Level 15.' },
+    eis:     { name: 'Eiskrone', wer: ['boss', 4], text: 'Andenken an Kaiser Schlotterbein. Besiege ihn in Level 20.' },
+    torte:   { name: 'Tortenhut', wer: ['boss', 5], text: 'Andenken an Baron von Sahne. Besiege ihn in Level 25.' },
+    hoerner: { name: 'Drachenhörner', wer: ['boss', 6], text: 'Andenken an Drache Donnerschreck. Besiege ihn in Level 30.' },
+  },
+  // Die Flagge besteht aus vier Teilen
+  farbe: FARBEN('rot'), zweit: FARBEN('weiss'),
+  muster: {
+    uni:      { name: 'Einfarbig' },
+    streifen: { name: 'Streifen' },
+    halb:     { name: 'Halb und halb' },
+    kreuz:    { name: 'Kreuz' },
+    karo:     { name: 'Karos' },
+    punkte:   { name: 'Punkte' },
+    bunt:     { name: 'Regenbogen', wer: ['buch', 9], text: 'Entdecke 9 Kombinationen.' },
+  },
+  symbol: {
+    kein:    { name: 'Kein Symbol' },
+    herz:    { name: 'Herz' },
+    blitz:   { name: 'Blitz' },
+    lachen:  { name: 'Lachgesicht' },
+    huhn:    { name: 'Huhn', wer: ['buch', 2], text: 'Entdecke 2 Kombinationen.' },
+    stern:   { name: 'Stern', wer: ['stufe', 5], text: 'Erreiche Erfahrungsstufe 5.' },
+    schwert: { name: 'Schwerter', wer: ['duelle', 1], text: 'Besiege die Festung eines Freundes.' },
+    krone:   { name: 'Krone', wer: ['haerte', 1], text: 'Gewinne eine Reise mit Härte 1.' },
+    schaedel:{ name: 'Totenkopf', wer: ['boss', 1], text: 'Besiege Kapitän Knallbart in Level 5.' },
   },
 };
-const pruefeStil = s => ({ insel: Object.hasOwn(SCHMUCK.insel, s?.insel ?? '') ? s.insel : 'meine', flagge: Object.hasOwn(SCHMUCK.flagge, s?.flagge ?? '') ? s.flagge : 'rot' });
+const ALTE_FLAGGE = { blau: { farbe: 'blau' }, huhn: { farbe: 'gruen', symbol: 'huhn' }, stern: { farbe: 'nacht', symbol: 'stern' }, schwert: { farbe: 'orange', symbol: 'schwert' }, krone: { farbe: 'lila', symbol: 'krone' }, bunt: { muster: 'bunt' } }; // aus der Zeit der fertigen Flaggen
+function pruefeStil(s) {
+  const alt = typeof s?.flagge === 'string' && Object.hasOwn(ALTE_FLAGGE, s.flagge) ? ALTE_FLAGGE[s.flagge] : {}, q = { ...alt, ...s };
+  return Object.fromEntries(Object.entries(SCHMUCK).map(([a, L]) => [a, typeof q[a] === 'string' && Object.hasOwn(L, q[a]) ? q[a] : Object.keys(L)[0]]));
+}
 
 // ---------- Duell-Festungen ----------
 // Alle bauen mit demselben Gold auf demselben Level, damit Duelle unter Freunden gerecht sind.
@@ -346,7 +384,8 @@ function pruefeBurg(b) { // nimmt nur Festungen an, die man wirklich so bauen ka
   if (parts.filter(p => p.type === 'kern').length !== 1 || !parts.some(p => TYPES[p.type].dmg) || burgKosten(parts, b.k) > DUELL.gold) return null;
   return { k: b.k, parts, stil: pruefeStil(b.stil) };
 }
-const burgAlsGegner = (b, name) => ({ name, look: b.stil.insel, flagge: b.stil.flagge, art: 'duell', hut: KLASSEN[b.k].hut, core: kernHp(DUELL.level), mul: 1, parts: b.parts.map(p => ({ ...p })), gut: [], tip: 'Beide Festungen haben gleich viel Gold gekostet. Finde ihre Schwachstelle!' });
+const hutVon = (stil, klasse) => stil.hut === 'klasse' ? KLASSEN[klasse].hut : stil.hut;
+const burgAlsGegner = (b, name, stil = pruefeStil(b.stil)) => ({ name, look: stil.insel, stil, art: 'duell', hut: hutVon(stil, b.k), core: kernHp(DUELL.level), mul: 1, parts: b.parts.map(p => ({ ...p })), gut: [], tip: 'Beide Festungen haben gleich viel Gold gekostet. Finde ihre Schwachstelle!' });
 
 class Battle {
   constructor(mine, foe, opt = {}) {
@@ -559,5 +598,5 @@ class Battle {
     this.shots = this.shots.filter(s => !s.done);
   }
 }
-globalThis.Regeln = { KOMBI, kombisIn, WETTER, wetterFuer, inselform, HAERTE, HAERTE_MAX, SCHMUCK, pruefeStil, rng, N, LEVELS, START, KURVE, TYPES, PARTS, STUFEN, upCost, worth, SCHATZ, FLUCH, mods, WELTEN, weltOf, FAEHIG, FSTUFE, KRAFT, KLASSEN, REIHENFOLGE, AB_STUFE, SAMMLUNG, START_DECK, DECK_MAX, DECK_MIN, stufeAus, xpFuer, punkteFuer, enemyFor, budgetFor, goldBis, kernHp, reward, weltkarte, zufallAus, mix, tagHeute, tagesPlan, DUELL, duellTeile, burgKosten, pruefeBurg, burgAlsGegner, near, laneTarget, imFeld, feldMitte, Battle };
+globalThis.Regeln = { KOMBI, kombisIn, WETTER, wetterFuer, inselform, HAERTE, HAERTE_MAX, SCHMUCK, pruefeStil, hutVon, rng, N, LEVELS, START, KURVE, TYPES, PARTS, STUFEN, upCost, worth, SCHATZ, FLUCH, mods, WELTEN, weltOf, FAEHIG, FSTUFE, KRAFT, KLASSEN, REIHENFOLGE, AB_STUFE, SAMMLUNG, START_DECK, DECK_MAX, DECK_MIN, stufeAus, xpFuer, punkteFuer, enemyFor, budgetFor, goldBis, kernHp, reward, weltkarte, zufallAus, mix, tagHeute, tagesPlan, DUELL, duellTeile, burgKosten, pruefeBurg, burgAlsGegner, near, laneTarget, imFeld, feldMitte, Battle };
 })();

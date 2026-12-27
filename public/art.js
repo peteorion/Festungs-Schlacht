@@ -266,6 +266,15 @@ const HUT = {
   helm(c) { c.beginPath(); c.moveTo(-23, -56); c.bezierCurveTo(-25, -92, 25, -92, 23, -56); c.closePath(); c.fillStyle = '#ffc928'; c.fill(); c.lineWidth = 3.5; c.strokeStyle = INK; c.stroke(); shape(c, [[-30, -58], [30, -58], [28, -51], [-28, -51]], '#ffe07a'); shape(c, [[-4, -83], [4, -83], [4, -58], [-4, -58]], '#ff8a1c', 2.5); },
   zauber(c) { shape(c, [[-20, -57], [-5, -86], [9, -101], [8, -82], [20, -57]], '#5b35c8'); ell(c, 0, -56, 31, 7, '#7b5cf0'); star(c, 0, -70, 6.5, '#ffe14d', 2); },
   brille(c) { tube(c, -26, -47, 26, -47, 5, '#8a5a34'); for (const x of [-10, 10]) ell(c, x, -57, 11, 10, '#ffc928', 3.5); for (const x of [-10, 10]) { ell(c, x, -57, 6.5, 6, '#8ee6d3', 2); ell(c, x - 2, -59, 2, 2, '#fff', 0); } },
+  // Kostüme zum Schmücken
+  sonne(c) { tube(c, -26, -40, 26, -40, 3, '#ff4d6a'); for (const k of [-1, 1]) { shape(c, [[k * 1, -45], [k * 25, -45], [k * 22, -26], [k * 5, -23]], '#352a5c', 3.5); shape(c, [[k * 12 - 6, -40], [k * 12, -40], [k * 12 - 4, -32], [k * 12 - 8, -32]], '#7a6bd0', 0); } },
+  party(c) { shape(c, [[-19, -57], [2, -103], [19, -57], [0, -52]], '#ff5fb0'); shape(c, [[-13, -69], [13, -73], [17, -63], [-17, -59]], '#ffe14d', 0); shape(c, [[-6, -84], [6, -87], [9, -80], [-9, -77]], '#38c8f5', 0); shape(c, [[-19, -57], [2, -103], [19, -57], [0, -52]], null); for (const [x, y] of [[-4, 4], [5, 4], [0, -4]]) ell(c, 2 + x, -105 + y, 5, 5, '#fff', 2.5); },
+  krone(c) { shape(c, [[-22, -55], [-28, -82], [-13, -69], [0, -90], [13, -69], [28, -82], [22, -55], [0, -50]], '#ffc928'); for (const [x, y, f] of [[-13, -60, '#ff4d6a'], [0, -59, '#38c8f5'], [13, -60, '#5cc452']]) ell(c, x, y, 4, 4.5, f, 2.5); },
+  chili(c) { for (const [x, w] of [[-16, -.35], [16, .35], [0, 0]]) { c.save(); c.translate(x, -58); c.rotate(w); c.beginPath(); c.moveTo(-8, 0); c.bezierCurveTo(-13, -22, -3, -30, 5, -40); c.bezierCurveTo(8, -24, 14, -14, 8, 0); c.closePath(); c.fillStyle = '#ff3b30'; c.fill(); c.lineWidth = 3.2; c.strokeStyle = INK; c.stroke(); c.restore(); } shape(c, [[-26, -63], [26, -63], [22, -52], [0, -48], [-22, -52]], '#4db848'); },
+  huhn(c) { ell(c, 0, -57, 27, 8, '#d99a40'); chicken(c, -2, -72, .95, { dir: 1 }); shape(c, [[-27, -58], [27, -58], [20, -48], [0, -45], [-20, -48]], '#f0c060', 3); },
+  eis(c) { shape(c, [[-24, -54], [-30, -80], [-18, -68], [-12, -94], [-3, -70], [4, -103], [10, -70], [20, -90], [21, -67], [30, -78], [24, -54], [0, -49]], '#bfeeff'); for (const [x, y] of [[-12, -84], [4, -92], [20, -82]]) shape(c, [[x, y], [x + 3, y + 16], [x - 3, y + 16]], '#fff', 0); ell(c, 0, -60, 5, 6, '#4b7cf0', 2.5); },
+  torte(c) { ell(c, 0, -56, 30, 8, '#fff'); cake(c, 0, -68, 1.35); },
+  hoerner(c) { for (const k of [-1, 1]) { c.beginPath(); c.moveTo(k * 8, -58); c.bezierCurveTo(k * 12, -80, k * 34, -72, k * 32, -98); c.bezierCurveTo(k * 48, -76, k * 38, -56, k * 24, -48); c.closePath(); c.fillStyle = '#ffe07a'; c.fill(); c.lineWidth = 3.5; c.strokeStyle = INK; c.stroke(); c.lineWidth = 2.5; for (const [x, y] of [[21, -64], [29, -72]]) { c.beginPath(); c.moveTo(k * (x - 4), y - 7); c.lineTo(k * (x + 7), y + 4); c.stroke(); } } shape(c, [[-12, -57], [-6, -72], [0, -60], [6, -72], [12, -57], [0, -53]], '#7b4be0', 3); },
 };
 function bee(c, x, y, s, t) {
   c.save(); c.translate(x, y); c.scale(s, s);
@@ -452,19 +461,67 @@ function huegel(c, x, y, h, look) {
   shape(c, [[x - 48, y - h], [x, y + 24 - h], [x, y + 24], [x - 48, y]], L.l, 3.5); shape(c, [[x + 48, y - h], [x, y + 24 - h], [x, y + 24], [x + 48, y]], L.r, 3.5);
   shape(c, [[x - 48, y - h], [x, y + 24 - h], [x + 48, y - h], [x, y - 24 - h]], L.a, 3.5);
 }
-const FLAGGE = { rot: '#ff4d5e', blau: '#28a9ec', huhn: '#8edb52', stern: '#4b3a7d', schwert: '#ff8a1c', krone: '#a02070', bunt: '#fff' };
-function flagge(c, id, t) { // Mast mit wehendem Tuch, Ursprung = Fuß
+const FARBE = { rot: '#ff4d5e', orange: '#ff8a1c', gelb: '#ffd93b', gruen: '#5cc452', blau: '#28a9ec', lila: '#9355f2', rosa: '#ff8fce', weiss: '#fff', nacht: '#3a3170' };
+function flagge(c, s, t) { // Mast mit wehendem Tuch aus Farbe, Muster und Symbol, Ursprung = Fuß
   c.lineJoin = 'round'; tube(c, 0, 0, 0, -104, 6, '#d99a62', '#f0c090'); ell(c, 0, -109, 6, 6, '#ffc928', 3.5);
-  const w = k => Math.sin(t * 4 + k * 3) * 4 * k, oben = [], unten = [];
-  for (let i = 0; i <= 6; i++) { const k = i / 6; oben.push([4 + k * 66, -100 + w(k)]); unten.unshift([4 + k * 66, -56 + w(k)]); }
-  shape(c, [...oben, ...unten], FLAGGE[id], 4);
-  if (id === 'bunt') ['#ff4d5e', '#ffb02e', '#ffe14d', '#5cc452', '#28a9ec', '#9355f2'].forEach((col, i) => { c.lineCap = 'butt'; c.strokeStyle = col; c.lineWidth = 7; c.beginPath(); for (let j = 0; j <= 6; j++) { const k = j / 6, p = [6 + k * 62, -95.500 + i * 7 + w(k)]; j ? c.lineTo(...p) : c.moveTo(...p); } c.stroke(); });
-  c.save(); c.translate(37, -78 + w(.5));
+  const w = k => Math.sin(t * 4 + k * 3) * 4 * k, p = (k, v) => [4 + k * 66, -100 + v * 44 + w(k)]; // k entlang, v abwärts, je 0 bis 1
+  const stueck = (k0, k1, v0, v1) => [...Array.from({ length: 5 }, (_, i) => p(k0 + (k1 - k0) * i / 4, v0)), ...Array.from({ length: 5 }, (_, i) => p(k1 + (k0 - k1) * i / 4, v1))];
+  const F = FARBE[s.farbe], G = FARBE[s.zweit], tuch = stueck(0, 1, 0, 1);
+  shape(c, tuch, F, 0);
+  if (s.muster === 'streifen') for (const v of [.2, .6]) shape(c, stueck(0, 1, v, v + .2), G, 0);
+  if (s.muster === 'halb') shape(c, stueck(.5, 1, 0, 1), G, 0);
+  if (s.muster === 'kreuz') { shape(c, stueck(0, 1, .36, .64), G, 0); shape(c, stueck(.41, .59, 0, 1), G, 0); }
+  if (s.muster === 'karo') for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) shape(c, stueck(i / 6, (i + 1) / 6, j / 4, (j + 1) / 4), G, 0);
+  if (s.muster === 'punkte') for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) ell(c, ...p(.1 + i * .2, .18 + j * .32), 3.6, 3.6, G, 0);
+  if (s.muster === 'bunt') ['#ff4d5e', '#ffb02e', '#ffe14d', '#5cc452', '#28a9ec', '#9355f2'].forEach((col, i) => shape(c, stueck(0, 1, i / 6, (i + 1) / 6), col, 0));
+  shape(c, tuch, null, 4);
+  c.save(); c.translate(37, -78 + w(.5)); symbol(c, s.symbol); c.restore();
+}
+function symbol(c, id) { // Ursprung = Mitte, etwa 36 breit
+  c.lineJoin = 'round';
   if (id === 'huhn') { c.scale(.62, .62); c.translate(0, 9); chicken(c, 0, 0, 1, { dir: 1 }); }
   if (id === 'stern') star(c, 0, 0, 16, '#ffe14d', 3);
   if (id === 'krone') shape(c, [[-17, 12], [-20, -10], [-8, -1], [0, -14], [8, -1], [20, -10], [17, 12]], '#ffc928', 3.5);
   if (id === 'schwert') for (const s of [-1, 1]) { tube(c, -13 * s, 13, 13 * s, -13, 3.500, '#fff'); tube(c, -13 * s - 4, 6, -13 * s + 7 * s + 4, 14, 2, '#ffc928'); }
+  if (id === 'herz') { c.beginPath(); c.moveTo(0, 14); c.bezierCurveTo(-26, -4, -14, -20, 0, -8); c.bezierCurveTo(14, -20, 26, -4, 0, 14); c.closePath(); c.fillStyle = '#ff5fb0'; c.fill(); c.lineWidth = 3.2; c.strokeStyle = INK; c.stroke(); }
+  if (id === 'blitz') shape(c, [[4, -17], [-12, 3], [-2, 3], [-5, 17], [12, -4], [2, -4]], '#ffe14d', 3.2);
+  if (id === 'lachen') { ell(c, 0, 0, 15, 15, '#ffe14d', 3.2); for (const k of [-5, 5]) ell(c, k, -4, 2, 3, INK, 0); c.beginPath(); c.arc(0, 1, 8, .2, 2.94); c.lineCap = 'round'; c.stroke(); }
+  if (id === 'schaedel') { shape(c, [[-6, 6], [6, 6], [6, 14], [-6, 14]], '#fff', 3); ell(c, 0, -3, 14, 12, '#fff', 3); for (const k of [-5, 5]) ell(c, k, -3, 3.6, 4, INK, 0); shape(c, [[0, 1], [2, 5], [-2, 5]], INK, 0); }
+}
+function tier(c, o) { // Maskottchen, Ursprung = Füße, schaut nach rechts, o.links dreht um
+  const hopp = o.jubel ? Math.abs(Math.sin(o.t * 8)) * 20 : o.laeuft ? Math.abs(Math.sin(o.t * (o.eilig ? 15 : 9))) * 5 : 0, s = o.laeuft ? Math.sin(o.t * 12) * 4 : 0, zu = Math.sin(o.t * 1.3) > .985;
+  const auge = (x, y, r = 3) => zu ? ell(c, x, y, r, .8, INK, 0) : (ell(c, x, y, r, r * 1.2, INK, 0), ell(c, x + r * .3, y - r * .4, r * .4, r * .4, '#fff', 0));
+  c.save(); c.lineJoin = 'round'; c.globalAlpha = .22; ell(c, 0, 1, 20, 8, INK, 0); c.globalAlpha = 1; c.translate(0, -hopp); if (o.links) c.scale(-1, 1);
+  if (o.art === 'schaf') {
+    for (const k of [-10, 8]) tube(c, k, -8, k + s * Math.sign(k), -1, 4, '#5a4a6a');
+    for (const lw of [3.2, 0]) for (const [x, y, r] of [[-15, -18, 9], [-7, -27, 10], [6, -27, 10], [12, -17, 9], [0, -13, 11], [0, -20, 12]]) ell(c, x, y, r, r, '#fff', lw);
+    ell(c, 9, -27, 4, 7, '#5a4a6a', 2.8); ell(c, 17, -26, 9, 10, '#75638a', 3); ell(c, 14, -36, 7, 5, '#fff', 2.8); auge(20, -28, 2.6); ell(c, 24, -22, 1.8, 1.4, INK, 0);
+  }
+  if (o.art === 'pinguin') {
+    for (const k of [-6, 7]) ell(c, k + s * .5 * Math.sign(k), -2, 7, 3.6, '#ffa51f', 2.8);
+    const f = o.jubel ? -1.9 : -.25 - Math.abs(s) * .05; for (const k of [-1, 1]) { c.save(); c.translate(k * 13, -25); c.rotate(k * f); ell(c, 0, 8, 4.5, 11, '#34406e', 2.8); c.restore(); }
+    ell(c, 0, -23, 16, 21, '#34406e', 3.2); ell(c, 3, -17, 11, 14, '#fff', 0); ell(c, 3, -33, 10, 7, '#fff', 0); auge(0, -34); auge(9, -34); shape(c, [[1, -31], [16, -28], [2, -25]], '#ffa51f', 2.6);
+    tube(c, -12, -22, 13, -21, 4, '#ff4d5e'); tube(c, -10, -21, -12, -11, 4, '#ff4d5e');
+  }
+  if (o.art === 'hund') {
+    tube(c, -17, -21, -25, -31 + Math.sin(o.t * 14) * 4, 3, '#c6cbe0'); ell(c, -25, -32 + Math.sin(o.t * 14) * 4, 3.5, 3.5, '#ff4d6a', 2.5);
+    for (const k of [-12, 8]) tube(c, k, -9, k + s * Math.sign(k), -1, 5, '#8087a8');
+    shape(c, [[-18, -25], [13, -25], [13, -8], [-18, -8]], '#8ee6d3', 3.2); ell(c, -5, -16, 4.5, 4.5, '#ffc928', 2.6);
+    shape(c, [[4, -43], [23, -43], [30, -30], [30, -24], [4, -24]], '#c6cbe0', 3.2); shape(c, [[3, -45], [10, -45], [8, -31], [1, -31]], '#3ba391', 2.8); shape(c, [[13, -40], [24, -40], [24, -31], [13, -31]], INK, 0); if (!zu) ell(c, 19, -35.500, 3, 3.6, '#7dffd9', 0); ell(c, 29, -28, 3, 2.6, INK, 0); tube(c, 16, -44, 16, -51, 2.5, '#c6cbe0'); ell(c, 16, -53, 3, 3, '#ffc928', 2.4);
+  }
+  if (o.art === 'drache') {
+    const f = Math.sin(o.t * (o.laeuft || o.jubel ? 14 : 4)) * 5;
+    shape(c, [[-10, -6], [-31, -7], [-34, -16], [-24, -12], [-12, -17]], '#5cc452', 3); for (const k of [-7, 7]) ell(c, k + s * Math.sign(k), -3, 6, 4.5, '#46a23e', 2.8);
+    shape(c, [[-6, -24], [-27, -41 - f], [-25, -29 - f * .5], [-18, -27], [-15, -18]], '#ffb02e', 3); ell(c, 0, -15, 14, 13, '#5cc452', 3.2); ell(c, 4, -12, 8, 9, '#fff0a8', 0);
+    for (const k of [1, 11]) shape(c, [[k, -41], [k - 1, -51], [k + 6, -42]], '#ffe07a', 2.6); ell(c, 7, -33, 14, 12, '#5cc452', 3.2); ell(c, 15, -29, 8, 6, '#8edb52', 0); auge(4, -35); auge(13, -36); for (const k of [15, 19]) ell(c, k, -30, 1.3, 1.6, INK, 0);
+    if (o.jubel) flame(c, 27, -22, .45, o.t);
+  }
   c.restore();
+}
+function vorschau(c, s, hut, t) { // ganze Insel mit Schmuck, Ursprung = Inselmitte
+  island(c, s.insel, t); const [x, y] = iso(-3.5, -3.5); c.save(); c.translate(x, y + 10); c.scale(1.5, 1.5); flagge(c, s, t); c.restore();
+  c.save(); c.translate(-30, 25); c.scale(2.3, 2.3); part(c, 'kern', { hut, blink: false, t }); c.restore();
+  if (s.tier !== 'kein') { c.save(); c.translate(135, 70); c.scale(2.5, 2.5); tier(c, { art: s.tier, t }); c.restore(); }
 }
 const HEMD = ['#ff8a1c', '#28a9ec', '#ff5fb0', '#8edb52'];
 function mensch(c, o) { // kleine Bewohner, Ursprung = Füße
@@ -496,11 +553,16 @@ function icon(c, id) { // für Karten, Schätze und Listen; Zeichenfläche ist a
   if (DRAW[id]) return part(c, id, { blink: false });
   if (id === 'figur:drache') { c.save(); c.translate(0, -22); c.scale(.25, .25); figur(c, 'drache', 0); c.restore(); return; }
   if (id.startsWith('schmuck:')) {
-    const [a, w] = id.slice(8).split('/'); c.save(); if (a === 'flagge') { c.translate(-30, 12); c.scale(.85, .85); flagge(c, w, .3); } else { c.translate(0, -42); c.scale(.165, .165); island(c, w, 0); } c.restore(); return;
+    const [a, w, farbe = 'rot', zweit = 'weiss'] = id.slice(8).split('/'); c.save();
+    if (a === 'hut') { c.translate(0, 10); c.scale(.8, .8); part(c, 'kern', { blink: false, hut: w === 'klasse' ? 'helm' : w }); }
+    else if (a === 'tier') { c.scale(1.35, 1.35); if (w === 'kein') { c.strokeStyle = '#b9a9c9'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(-12, -32); c.lineTo(12, -8); c.moveTo(12, -32); c.lineTo(-12, -8); c.stroke(); } else tier(c, { art: w, t: 0 }); }
+    else if (a === 'insel') { c.translate(0, -42); c.scale(.165, .165); island(c, w, 0); }
+    else { c.translate(-32, 14); c.scale(.9, .9); flagge(c, { farbe, zweit, muster: 'uni', symbol: 'kein', [a]: w }, .3); }
+    c.restore(); return;
   }
   if (id === 'truhe' || id === 'truheOffen') { c.save(); c.translate(0, 6); c.scale(.8, .8); truhe(c, { offen: id !== 'truhe' }); c.restore(); return; }
   c.save(); c.translate(0, -36); c.scale(1.4, 1.4); ding(c, id); c.restore();
 }
 const figur = (c, id, t) => { c.lineJoin = 'round'; FIGUR[id](c, t); };
-globalThis.Kunst = { loch, huegel, flagge, mensch, frage, figur, INK, iso, shape, ell, tube, part, shot, island, flame, bubble, eyes, truhe, icon, HIMMEL, LOOK };
+globalThis.Kunst = { loch, huegel, flagge, tier, vorschau, FARBE, mensch, frage, figur, INK, iso, shape, ell, tube, part, shot, island, flame, bubble, eyes, truhe, icon, HIMMEL, LOOK };
 })();
