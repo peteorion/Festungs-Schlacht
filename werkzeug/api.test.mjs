@@ -101,3 +101,10 @@ test('Duelle: Regeln werden geprüft, jede Fassung zählt einmal', async () => {
   assert.deepEqual([(await b.ruf('stand')).freunde[0].er.n, (await b.ruf('stand')).freunde[0].er.s], [4, 2]);
   assert.equal((await c.ruf('duell', { an: b.id, sieg: true, z })).status, 400, 'nur Freunde');
 });
+test('Wahrzeichen: vier freie Felder, höchstens eins, nur eigene Klasse', () => {
+  const { pruefeBurg, Battle, kernHp } = globalThis.Regeln, k = { type: 'kern', x: 3, d: 4, st: 1 }, w = { type: 'kanone', x: 6, d: 1, st: 1 }, kran = (x, d) => ({ type: 'kran', x, d, st: 1 });
+  const ok = (...p) => !!pruefeBurg({ k: 'bau', parts: [k, w, ...p] });
+  assert.equal(ok(kran(1, 1)), true); assert.equal(ok(kran(2, 3)), false, 'auf dem Kern'); assert.equal(ok(kran(6, 3)), false, 'über den Rand'); assert.equal(ok(kran(0, 0), kran(4, 5)), false, 'zweimal'); assert.equal(ok({ ...kran(1, 1), type: 'mecha' }), false);
+  const b = new Battle([k, kran(0, 0), { type: 'huhn', x: 5, d: 5, st: 1 }], { core: kernHp(1), mul: 1, parts: [{ ...k }] }); b.units[0][2].hp = 0;
+  for (let i = 0; i < 600; i++) b.step(1 / 60); assert.ok(b.units[0][2].hp > 0, 'Kran stellt Zerstörtes wieder auf');
+});

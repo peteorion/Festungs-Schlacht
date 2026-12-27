@@ -28,7 +28,19 @@ const TYPES = {
   kugel:   { name: 'Kristallkugel', cost: 32, hp: 50, mat: 'kristall', klasse: 'zauber', near: 1, text: 'Waffen direkt daneben machen 30 % mehr Schaden.' },
   laser:   { name: 'Laser-Lupe', cost: 50, hp: 55, mat: 'metall', klasse: 'erfinder', dmg: 9, cd: 2.8, fly: .2, aim: 'bahn', text: 'Der Strahl geht durch die ganze Bahn und trifft alles darin.' },
   drohne:  { name: 'Drohnen-Hangar', cost: 42, hp: 60, mat: 'metall', klasse: 'erfinder', dmg: 9, cd: 2.6, fly: 1.1, aim: 'schwach', text: 'Zwei Drohnen fliegen über Mauern zum schwächsten Bauteil.' },
+  // Wahrzeichen: eins je Klasse, belegt 2 mal 2 Felder (x und d sind die kleinste Bahn und Tiefe) und steht nur einmal auf der Insel
+  kran:    { name: 'Mega-Kran', cost: 170, hp: 300, mat: 'metall', klasse: 'bau', gross: 1, text: 'Repariert alle 3 Sekunden die drei kaputtesten Gebäude. Alle 9 Sekunden stellt er ein zerstörtes wieder auf.' },
+  galeone: { name: 'Piratenschiff', cost: 170, hp: 270, mat: 'holz', klasse: 'pirat', gross: 1, dmg: 19, cd: 3.6, fly: .8, aim: 'bahn', text: 'Feuert Breitseiten geradeaus in vier Bahnen, jedes Mal zwei Salven.' },
+  sternwarte: { name: 'Sternenturm', cost: 170, hp: 260, mat: 'stein', klasse: 'zauber', gross: 1, dmg: 74, cd: 4.6, fly: 1.2, aim: 'stark', text: 'Lädt sich auf und lässt drei Sterne auf die stärksten Gebäude stürzen.' },
+  mecha:   { name: 'Riesenroboter', cost: 170, hp: 320, mat: 'metall', klasse: 'erfinder', gross: 1, dmg: 70, cd: 3.2, fly: .7, aim: 'bahn', text: 'Schlägt mit zwei Raketenfäusten zu. Wird er zerstört, steht er einmal wieder auf.' },
 };
+const GROSS_LEVEL = 10; // ab dem Sieg in diesem Level tauchen Wahrzeichen als Karte auf
+const wahrzeichen = klasse => PARTS.find(t => TYPES[t].gross && TYPES[t].klasse === klasse);
+// Felder eines Bauteils, seine Mitte und ob es ein Feld bedeckt
+const breite = p => TYPES[p.type]?.gross ? 2 : 1;
+const mitte = p => ({ x: p.x + (breite(p) - 1) / 2, d: p.d + (breite(p) - 1) / 2 });
+const felder = p => breite(p) === 1 ? [[p.x, p.d]] : [[p.x, p.d], [p.x + 1, p.d], [p.x, p.d + 1], [p.x + 1, p.d + 1]];
+const bahnAbstand = (p, x) => Math.max(0, p.x - x, x - p.x - breite(p) + 1);
 const PARTS = Object.keys(TYPES).filter(k => k !== 'kern');
 // Erfahrungsstufe, ab der ein Bauteil ins Deck darf. Alles andere ist von Anfang an da.
 const AB_STUFE = { bienen: 2, schnee: 3, magnet: 4, torte: 5, stachel: 6, robo: 7, trampolin: 8, esel: 9 };
@@ -69,7 +81,7 @@ const FAEHIG = {
 };
 // Fähigkeiten mit Zielwahl gehen zweimal je Kampf. Werte je Einsatz; stark wächst mit Welt und Stufe.
 const KRAFT = { riese: 36, hagel: [8, 24], schwarm: [9, 17], feuerwerk: [5, 18], sterne: [3, 48], satellit: 40, wirbel: [4, 12], schild: 300, schildZeit: 10, schildHeil: .4, heilen: .6, aufbau: 4 };
-const imFeld = (u, z) => Math.abs(u.x - z.x) < 2 && Math.abs(u.d - z.d) < 2; // 3 mal 3 Felder um z
+const imFeld = (u, z) => bahnAbstand(u, z.x) < 2 && Math.max(0, u.d - z.d, z.d - u.d - breite(u) + 1) < 2; // 3 mal 3 Felder um z
 const feldMitte = z => ({ x: Math.max(1, Math.min(N - 2, z.x)), d: Math.max(1, Math.min(N - 2, z.d)) });
 const FSTUFE = .3; // je Stufe einer Fähigkeit +30 %
 const CH = { H: 'holz', S: 'stein', K: 'kanone', C: 'chili', W: 'wasser', R: 'windrad', B: 'blase', G: 'huhn', M: 'magnet', P: 'stachel', J: 'trampolin', I: 'bienen', E: 'schnee', T: 'torte', O: 'robo', X: 'kern' };
@@ -119,7 +131,7 @@ const KOMBI = {
   schleuder:  { name: 'Igelschleuder', a: 'trampolin', b: 'stachel', text: 'Zurückgeschleuderte Geschosse machen doppelten Schaden.', rat: 'Hüpfen neben etwas Stacheligem? Autsch!' },
   schatz:     { name: 'Schatzmagnet', a: 'esel', b: 'magnet', text: 'Der Goldesel bringt doppelt so viel Gold.', rat: 'Ein Grautier findet mehr, wenn Metall von selbst angeflogen kommt.' },
   enter:      { name: 'Enterkommando', a: 'dreier', b: 'papagei', klasse: 'pirat', text: 'Die Kugeln machen 25 % mehr Schaden.', rat: 'Piraten zielen besser, wenn ein bunter Vogel ansagt.' },
-  sternturm:  { name: 'Sternenturm', a: 'zauber', b: 'kugel', klasse: 'zauber', text: 'Funken springen auf vier statt zwei Bauteile über.', rat: 'Wer in die Zukunft sieht, zaubert weiter.' },
+  sternturm:  { name: 'Funkenturm', a: 'zauber', b: 'kugel', klasse: 'zauber', text: 'Funken springen auf vier statt zwei Bauteile über.', rat: 'Wer in die Zukunft sieht, zaubert weiter.' },
   brennglas:  { name: 'Brennglas', a: 'laser', b: 'drohne', klasse: 'erfinder', text: 'Der Strahl macht 35 % mehr Schaden.', rat: 'Fliegende Helfer richten die Lupe genau aus.' },
 };
 function kombisIn(parts) { // alle Paare [Kombination, verwandeltes Bauteil, Partner]
@@ -285,13 +297,13 @@ function weltkarte(rnd = Math.random) {
   return rows;
 }
 
-const near = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.d - b.d) === 1;
+const near = (a, b) => Math.max(0, b.x - a.x - breite(a) + 1, a.x - b.x - breite(b) + 1) + Math.max(0, b.d - a.d - breite(a) + 1, a.d - b.d - breite(b) + 1) === 1;
 // Vorderstes Ziel in der Bahn; ist die Bahn leer, die nächstgelegene Bahn
 function laneTarget(x, foes) {
   let best = null, score = 1e9;
   for (const f of foes) {
     if (f.hp <= 0) continue;
-    const s = Math.abs(f.x - x) * 10 + f.d - (f.type === 'magnet' && Math.abs(f.x - x) < 2 ? 100 : 0); // Magnet zieht an
+    const s = bahnAbstand(f, x) * 10 + f.d - (f.type === 'magnet' && Math.abs(f.x - x) < 2 ? 100 : 0); // Magnet zieht an
     if (s < score) { score = s; best = f; }
   }
   return best;
@@ -378,8 +390,8 @@ function pruefeBurg(b) { // nimmt nur Festungen an, die man wirklich so bauen ka
   if (!b || !Object.hasOwn(KLASSEN, b.k) || !Array.isArray(b.parts) || b.parts.length < 2 || b.parts.length > N * N) return null;
   const erlaubt = ['kern', ...duellTeile(b.k)], da = new Set(), ganz = (v, a, z) => Number.isInteger(v) && v >= a && v <= z, parts = [];
   for (const p of b.parts) {
-    if (!p || !erlaubt.includes(p.type) || !ganz(p.x, 0, N - 1) || !ganz(p.d, 0, N - 1) || !ganz(p.st, 1, p.type === 'kern' ? 1 : STUFEN) || da.has(p.x + p.d * N)) return null;
-    da.add(p.x + p.d * N); parts.push({ type: p.type, x: p.x, d: p.d, st: p.st });
+    if (!p || !erlaubt.includes(p.type) || !ganz(p.x, 0, N - 1) || !ganz(p.d, 0, N - 1) || !ganz(p.st, 1, p.type === 'kern' ? 1 : STUFEN) || felder(p).some(([x, d]) => x >= N || d >= N || da.has(x + d * N)) || (TYPES[p.type].gross && parts.some(q => q.type === p.type))) return null;
+    for (const [x, d] of felder(p)) da.add(x + d * N); parts.push({ type: p.type, x: p.x, d: p.d, st: p.st });
   }
   if (parts.filter(p => p.type === 'kern').length !== 1 || !parts.some(p => TYPES[p.type].dmg) || burgKosten(parts, b.k) > DUELL.gold) return null;
   return { k: b.k, parts, stil: pruefeStil(b.stil) };
@@ -411,7 +423,8 @@ class Battle {
       mine.map(p => mk(0, p, 1 + .25 * (star[p.type] || 0), kernHp(opt.level || 1) + m.kern)),
       foe.parts.map(p => mk(1, p, foe.mul, foe.core)),
     ];
-    for (const l of this.units) for (const u of l) { u.nb = l.filter(v => near(u, v)); u.kugeln = u.nb.filter(v => v.type === 'kugel'); u.kombi = {}; u.oben = !!(u.side ? foe.form : opt.form)?.huegel.includes(u.x + u.d * N); }
+    for (const l of this.units) for (const u of l) { u.nb = l.filter(v => near(u, v)); u.kugeln = u.nb.filter(v => v.type === 'kugel').slice(0, 4 / breite(u)); // ein Wahrzeichen hat acht Nachbarn, nutzt aber höchstens zwei Helfer gleicher Art
+      u.kombi = {}; u.oben = breite(u) === 1 && !!(u.side ? foe.form : opt.form)?.huegel.includes(u.x + u.d * N); }
     for (const s of foe.art === 'duell' ? [0, 1] : [0]) for (const id in KOMBI) for (const u of this.units[s]) if (u.type === KOMBI[id].a) { // nur Spieler kennen Kombinationen
       const da = u.nb.filter(v => v.type === KOMBI[id].b); if (!da.length) continue; u.kombi[id] = da; if (id === 'seifenwall') u.hp = u.max = Math.round(u.max * 1.4);
     }
@@ -436,6 +449,9 @@ class Battle {
     this.dmg[by][src] = (this.dmg[by][src] || 0) + n;
     if (u.type === 'kern') this.coreDmg[u.side][src] = (this.coreDmg[u.side][src] || 0) + n;
     this.emit('treffer', { u, n, src, fire });
+    if (u.hp <= .001 && u.type === 'mecha' && !u.stand) { // steht einmal wieder auf
+      u.stand = 1; u.hp = u.max * .5; u.burn = u.frost = 0; u.stun = 1.5; this.emit('steht', { u }); return;
+    }
     if (u.hp <= .001) {
       u.hp = 0; this.emit('kaputt', { u });
       if (u.type === 'kern') { this.over = u.side ? 'sieg' : 'niederlage'; this.emit('ende', {}); }
@@ -472,7 +488,7 @@ class Battle {
     if (s.type === 'papagei' && !shielded) u.stun = Math.max(u.stun, 1.5);
     if (u.type === 'stachel' && T.aim === 'bahn') { const f = this.units[1 - u.side].find(v => v.id === s.from.id); if (f) this.hurt(f, n * .35 * u.mul, 'stachel'); if (this.over) return; }
     if (s.type === 'zauber') for (const f of foes.filter(v => v !== u && v.hp > 0).sort((a, b) => Math.hypot(a.x - u.x, a.d - u.d) - Math.hypot(b.x - u.x, b.d - u.d)).slice(0, this.hat(s.from, 'sternturm') ? 4 : 2)) { this.emit('funke', { u, v: f }); this.hurt(f, n * .7, 'zauber'); }
-    if (s.type === 'laser') for (const f of foes) if (f !== u && f.x === u.x) this.hurt(f, n, 'laser');
+    if (s.type === 'laser') for (const f of foes) if (f !== u && bahnAbstand(f, bahnAbstand(u, s.from.x) ? u.x : s.from.x) === 0) this.hurt(f, n, 'laser');
     if ((fire || (s.type === 'huhn' && this.hat(s.from, 'feuerhuhn'))) && !shielded && u.hp > 0 && M.mat !== 'stein') { u.burn = 4 * (u.side ? this.mod.brand : 1) * (this.wetter === 'regen' ? .3 : this.wetter === 'hitze' ? 2 : 1); u.glut = s.kraft || 1; }
     if (T.splash) for (const f of u.nb) this.hurt(f, n * T.splash, s.type);
   }
@@ -488,7 +504,7 @@ class Battle {
   }
   dichtestes(side, bahn) { // Feld oder Bahn mit den meisten Bauteilen, falls niemand zielt
     let best, top = -1; const L = this.alive(side), a = bahn ? 0 : 1;
-    for (let x = a; x < N - a; x++) for (let d = 1; d < (bahn ? 2 : N - 1); d++) { const n = L.reduce((q, g) => q + ((bahn ? g.x === x : imFeld(g, { x, d })) ? g.type === 'kern' ? 2.5 : 1 : 0), 0); if (n > top) { top = n; best = { x, d }; } }
+    for (let x = a; x < N - a; x++) for (let d = 1; d < (bahn ? 2 : N - 1); d++) { const n = L.reduce((q, g) => q + ((bahn ? !bahnAbstand(g, x) : imFeld(g, { x, d })) ? g.type === 'kern' ? 2.5 : 1 : 0), 0); if (n > top) { top = n; best = { x, d }; } }
     return best;
   }
   power(slot, ziel) { // slot: 'off' oder 'def', ziel: Mitte des Zielfelds { x, d } oder Bahn { x }
@@ -497,7 +513,7 @@ class Battle {
     const id = F.id, st = (1 + FSTUFE * (F.st - 1)) * this.mod.magie, stark = (1.2 + .4 * weltOf(this.level)) * st; // wächst mit jeder Welt
     const k = this.core(0), foes = this.alive(1), mine = this.alive(0);
     const K = KRAFT[id], side = slot === 'off' ? 1 : 0, bahn = FAEHIG[id].bahn;
-    const z = FAEHIG[id].ziel && (ziel ? bahn ? ziel : feldMitte(ziel) : this.dichtestes(side, bahn)), drin = u => bahn ? u.x === z.x : imFeld(u, z);
+    const z = FAEHIG[id].ziel && (ziel ? bahn ? ziel : feldMitte(ziel) : this.dichtestes(side, bahn)), drin = u => bahn ? !bahnAbstand(u, z.x) : imFeld(u, z);
     const im = z ? this.alive(side).filter(drin) : [], boden = { side, hp: 1, type: 'boden', nb: [], ...z };
     // verteilt n Geschosse gleichmäßig auf das Zielfeld; ohne Gebäude landen sie auf dem Boden
     const regen = (type, [n, dmg], fly) => { const L = this.some(im, 9); for (let i = 0; i < n; i++) this.fire(type, k, L.length ? L[i % L.length] : { ...boden, x: z.x - 1 + i % 3, d: z.d - 1 + Math.floor(i / 3) % 3 }, dmg * stark, fly + i * .09, stark, z); };
@@ -529,7 +545,7 @@ class Battle {
     if (kind === 'eier') for (const to of this.some(mine.filter(u => !TYPES[u.type].wall), 7)) this.fire('eier', k, to, 17 * m, 1.3);
     if (kind === 'frost') for (const to of this.some(mine.filter(u => TYPES[u.type].dmg), 5)) { to.stun = 4; to.eis = 4; this.emit('eis', { u: to }); }
     if (kind === 'zucker') for (const u of this.alive(1)) { this.heal(u, u.max * (u.type === 'kern' ? .04 : .18)); u.bub = Math.max(u.bub, 15 * m); this.emit('heilt', { u }); }
-    if (kind === 'atem') { const x0 = Math.floor(this.rnd() * (N - 2)); for (const u of mine) if (u.x >= x0 && u.x < x0 + 3) this.fire('atem', k, u, (TYPES[u.type].wall ? 26 : 12) * m, .7 + u.d * .06, m); }
+    if (kind === 'atem') { const x0 = Math.floor(this.rnd() * (N - 2)); for (const u of mine) if (felder(u).some(([x]) => x >= x0 && x < x0 + 3)) this.fire('atem', k, u, (TYPES[u.type].wall ? 26 : 12) * m, .7 + u.d * .06, m); }
   }
   step(dt) {
     if (this.over) return;
@@ -557,9 +573,16 @@ class Battle {
       } else if (u.type === 'robo') {
         u.cd -= dt * sp;
         if (u.cd <= 0) { u.cd = this.hat(u, 'werkstatt') ? 1.5 : 3; u.kick = 0; for (const v of [u, ...u.nb]) if (this.heal(v, 9 * u.mul)) this.emit('heilt', { u: v }); }
+      } else if (u.type === 'kran') {
+        u.cd -= dt * sp; u.bauCd = (u.bauCd ?? 9) - dt * sp;
+        if (u.cd <= 0) { u.cd = 3; u.kick = 0; for (const v of this.alive(s).filter(v => v.hp < v.max).sort((a, b) => a.hp / a.max - b.hp / b.max).slice(0, 3)) { this.heal(v, 18 * u.mul); this.emit('heilt', { u: v }); } }
+        if (u.bauCd <= 0) { // stellt das teuerste zerstörte Gebäude halb repariert wieder auf
+          const v = this.units[s].filter(v => v.hp <= 0 && v.type !== 'kern').sort((a, b) => TYPES[b.type].cost * b.mul - TYPES[a.type].cost * a.mul)[0];
+          if (v) { u.bauCd = 9; u.kick = 0; v.hp = v.max * Math.min(.9, .5 * u.mul); v.burn = v.stun = v.frost = 0; this.emit('steht', { u: v }); }
+        }
       } else if (T.dmg) {
         if (!s && u.type === 'huhn') sp *= this.mod.huhn;
-        let wind = 1; for (const v of u.nb) if (v.type === 'windrad' && v.hp > 0) wind += (s ? .35 : this.mod.wind) * v.mul;
+        let wind = 1; for (const v of u.nb.filter(v => v.type === 'windrad' && v.hp > 0).slice(0, 4 / breite(u))) wind += (s ? .35 : this.mod.wind) * v.mul;
         if (!s && D.turbo > 0) sp *= 1.7;
         u.cd -= dt * sp * wind;
         if (u.cd <= 0) {
@@ -567,6 +590,11 @@ class Battle {
           if (u.oben) dmg *= HUEGEL; dmg *= this.hat(u, 'dampf') ? 1.6 : this.hat(u, 'brennglas') ? 1.35 : this.hat(u, 'enter') ? 1.25 : 1;
           const n = u.type === 'bienen' ? 3 + this.hat(u, 'wirbel') : u.type === 'drohne' ? 2 : 1; let shot = 0;
           if (u.type === 'dreier') { const foes = this.alive(1 - s); for (const x of [u.x - 1, u.x, u.x + 1]) if (x >= 0 && x < N) { const to = laneTarget(x, foes); if (to) { this.fire('dreier', { ...u, x }, to, dmg, T.fly); shot = 1; } } }
+          else if (T.gross) {
+            const foes = this.alive(1 - s);
+            if (u.type === 'sternwarte') { const L = [...foes].sort((a, b) => b.hp - a.hp).slice(0, 3); for (let i = 0; i < 3 && L.length; i++) { this.fire(u.type, u, L[i % L.length], dmg, T.fly + i * .15); shot = 1; } }
+            else for (let i = 0; i < (u.type === 'galeone' ? 2 : 1); i++) for (const x of u.type === 'galeone' ? [u.x - 1, u.x, u.x + 1, u.x + 2] : [u.x, u.x + 1]) { const to = x >= 0 && x < N && laneTarget(x, foes); if (to) { this.fire(u.type, { ...u, x, bahn: x }, to, dmg, T.fly + i * .35); shot = 1; } }
+          }
           else
           for (let i = 0; i < n; i++) { const to = this.aim(u); if (to) { this.fire(u.type, u, to, dmg, T.fly + i * .15, u.mul); shot = 1; } }
           if (!shot) continue;
@@ -589,7 +617,7 @@ class Battle {
       if (s.t < s.fly) continue;
       s.done = true;
       // Ist das Ziel schon weg, trifft ein gerader Schuss das nächste in der Bahn
-      if (s.to.hp <= 0 && TYPES[s.type]?.aim === 'bahn') { const n = laneTarget(s.to.x, this.alive(s.to.side)); if (n) s.to = n; }
+      if (s.to.hp <= 0 && TYPES[s.type]?.aim === 'bahn') { const n = laneTarget(s.from.bahn ?? s.to.x, this.alive(s.to.side)); if (n) s.to = n; }
       // Ein gezieltes Geschoss sucht sich ein anderes Gebäude im Zielfeld
       if (s.feld && s.to.hp <= 0) { const n = this.alive(s.to.side).filter(u => imFeld(u, s.feld)); if (n.length) s.to = n[Math.floor(this.rnd() * n.length)]; }
       this.land(s);
@@ -598,5 +626,5 @@ class Battle {
     this.shots = this.shots.filter(s => !s.done);
   }
 }
-globalThis.Regeln = { KOMBI, kombisIn, WETTER, wetterFuer, inselform, HAERTE, HAERTE_MAX, SCHMUCK, pruefeStil, hutVon, rng, N, LEVELS, START, KURVE, TYPES, PARTS, STUFEN, upCost, worth, SCHATZ, FLUCH, mods, WELTEN, weltOf, FAEHIG, FSTUFE, KRAFT, KLASSEN, REIHENFOLGE, AB_STUFE, SAMMLUNG, START_DECK, DECK_MAX, DECK_MIN, stufeAus, xpFuer, punkteFuer, enemyFor, budgetFor, goldBis, kernHp, reward, weltkarte, zufallAus, mix, tagHeute, tagesPlan, DUELL, duellTeile, burgKosten, pruefeBurg, burgAlsGegner, near, laneTarget, imFeld, feldMitte, Battle };
+globalThis.Regeln = { KOMBI, kombisIn, WETTER, wetterFuer, inselform, HAERTE, HAERTE_MAX, SCHMUCK, pruefeStil, hutVon, GROSS_LEVEL, wahrzeichen, breite, mitte, felder, bahnAbstand, rng, N, LEVELS, START, KURVE, TYPES, PARTS, STUFEN, upCost, worth, SCHATZ, FLUCH, mods, WELTEN, weltOf, FAEHIG, FSTUFE, KRAFT, KLASSEN, REIHENFOLGE, AB_STUFE, SAMMLUNG, START_DECK, DECK_MAX, DECK_MIN, stufeAus, xpFuer, punkteFuer, enemyFor, budgetFor, goldBis, kernHp, reward, weltkarte, zufallAus, mix, tagHeute, tagesPlan, DUELL, duellTeile, burgKosten, pruefeBurg, burgAlsGegner, near, laneTarget, imFeld, feldMitte, Battle };
 })();
