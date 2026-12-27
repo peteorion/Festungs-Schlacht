@@ -29,7 +29,7 @@ header>div{background:var(--paper);border:3px solid var(--ink);border-radius:14p
 #titel{flex:1;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;line-height:1.1;white-space:nowrap;overflow:hidden}
 #titel span{font-size:13px}#titel b{font:400 17px/1.1 'Lilita One','Arial Black',sans-serif;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 header svg{width:20px;height:20px;display:block}#gold{font:400 20px 'Lilita One','Arial Black',sans-serif}
-#ton{padding:0;width:44px;height:44px;border-radius:14px;box-shadow:none;display:grid;place-items:center;flex:none}#ton svg{width:24px;height:24px}
+#ton,#menu{padding:0;width:44px;height:44px;border-radius:14px;box-shadow:none;display:grid;place-items:center;flex:none}#ton svg,#menu svg{width:24px;height:24px}@media(max-width:480px){#ton{display:none}}
 #leben{gap:2px}
 #balken{position:absolute;left:10px;right:10px;top:60px;display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;pointer-events:none!important}
 .bar{height:24px;border:3px solid var(--ink);border-radius:12px;background:#fff;overflow:hidden;position:relative}
@@ -109,6 +109,7 @@ footer>div{max-width:760px;margin:0 auto}@media(min-width:900px){footer>#bau{max
     <div id="leben" role="img" aria-label="Leben"></div>
     <div><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffc928" stroke="#2a1a4a" stroke-width="3"/><path d="M12 7v10" stroke="#2a1a4a" stroke-width="3" stroke-linecap="round"/></svg><span id="gold" aria-label="Gold"></span></div>
     <button id="ton" aria-label="Ton an oder aus"></button>
+    <button id="menu" aria-label="Pause und Menü"><svg viewBox="0 0 24 24" fill="none" stroke="#2a1a4a" stroke-width="3.4" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
   </header>
   <div id="buehne"><p id="zielhilfe" aria-live="polite" hidden></p></div>
   <div id="balken" hidden>

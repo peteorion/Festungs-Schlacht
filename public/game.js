@@ -488,7 +488,7 @@ function neueWelt() {
 let last = 0, acc = 0, endT = 0;
 function tick(dt, ohneBild) {
   T += dt; place(calm ? 1 : 1 - Math.exp(-dt * 6));
-  if (phase === 'kampf' && !zielt) {
+  if (phase === 'kampf' && !zielt && $('decke').hidden) { // das Menü hält den Kampf an
     acc += dt * speed; while (acc > 1 / 60) { acc -= 1 / 60; battle.step(1 / 60); } consume();
     $('hp0').style.transform = `scaleX(${battle.core(0).hp / battle.core(0).max})`; $('hp1').style.transform = `scaleX(${battle.core(1).hp / battle.core(1).max})`;
     const u = Math.floor(battle.t); if ($('uhr').textContent !== '' + u) $('uhr').textContent = u;
@@ -586,7 +586,25 @@ $('laden').addEventListener('click', e => {
   sel = null; ui();
 });
 $('plan').addEventListener('click', () => { plan = !plan; pick = sel = null; ui(); });
-$('ton').addEventListener('click', () => { ton = !ton; store('-ton', ton); kopf(); });
+const tonWechsel = () => { ton = !ton; store('-ton', ton); kopf(); };
+$('ton').addEventListener('click', tonWechsel);
+$('menu').addEventListener('click', menueSheet);
+function menueSheet() {
+  if (phase === 'ende') return; // der Kampf ist gerade entschieden
+  const kampf = phase === 'kampf';
+  blatt(`<h2>Pause</h2><p>${run.duell ? 'Deine Duell-Festung' : `${run.tag ? 'Reise des Tages, ' : ''}Level ${run.level}, ${run.punkte.toLocaleString('de-DE')} Punkte`}</p><div class="wege"><button class="gross" id="ok">Weiterspielen</button><button id="mton">${ton ? 'Ton ausschalten' : 'Ton einschalten'}</button>${kampf ? '' : '<button id="heim">Speichern und zum Startbild</button>'}${run.duell ? '' : '<button id="abbruch">Reise abbrechen</button>'}</div>`);
+  $('ok').onclick = () => { $('decke').hidden = true; }; $('mton').onclick = () => { tonWechsel(); menueSheet(); };
+  if (!kampf) $('heim').onclick = titel;
+  if (!run.duell) $('abbruch').onclick = abbruchSheet;
+}
+function abbruchSheet() {
+  blatt(`<h2>Reise abbrechen?</h2><p>Du kannst sie danach nicht mehr fortsetzen. ${run.tag ? 'Heute kannst du die Reise des Tages nicht noch einmal spielen. Dein Ergebnis zählt trotzdem.' : run.punkte > 0 ? 'Deine Punkte kommen in die Bestenliste und die Erfahrung behältst du.' : 'Du hast noch keine Punkte gesammelt.'}</p><div class="reihe"><button class="gross" id="ok">Weiterspielen</button><button id="ja">Ja, abbrechen</button></div>`);
+  $('ok').onclick = () => { $('decke').hidden = true; };
+  $('ja').onclick = () => { // zählt wie eine verlorene Reise
+    if (!run.tag && !run.punkte) { store(ort(run), null); run = null; return titel(); }
+    phase = 'ende'; endT = 0; battle = zielt = null; $('zielhilfe').hidden = true; abschluss(false, '<p>Du hast die Reise beendet.</p>');
+  };
+}
 $('los2').addEventListener('click', () => { if (ziel !== null) { S.setzen(); betrete(); } });
 const fzeile = (F, extra = '') => `<div>${icon(F.id)}<p><b>${esc(FAEHIG[F.id].name)}, Stufe ${F.st}</b>${extra}<br>${esc(FAEHIG[F.id].text)}</p></div>`;
 $('beutel').addEventListener('click', () => {
