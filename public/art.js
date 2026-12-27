@@ -584,7 +584,8 @@ function icon(c, id) { // für Karten, Schätze und Listen; Zeichenfläche ist a
   if (HUT[id.slice(2)] || id === 'k:schiff') { c.save(); c.translate(0, 8); c.scale(.92, .92); part(c, 'kern', { blink: false, hut: id.slice(2) }); c.restore(); return; }
   if (['kran', 'galeone', 'sternwarte', 'mecha'].includes(id)) { c.save(); c.translate(0, 0); c.scale(.46, .46); part(c, id, { blink: false }); c.restore(); return; }
   if (DRAW[id]) return part(c, id, { blink: false });
-  if (id === 'figur:drache') { c.save(); c.translate(0, -22); c.scale(.25, .25); figur(c, 'drache', 0); c.restore(); return; }
+  if (id === 'figur:schiff') { c.save(); c.translate(0, 8); c.scale(.92, .92); part(c, 'kern', { blink: false, enemy: 1, boss: 'schiff' }); c.restore(); return; }
+  if (id.startsWith('figur:')) { c.save(); c.translate(0, -22); c.scale(.25, .25); figur(c, id.slice(6), 0); c.restore(); return; }
   if (id.startsWith('schmuck:')) {
     const [a, w, farbe = 'rot', zweit = 'weiss'] = id.slice(8).split('/'); c.save();
     if (a === 'hut') { c.translate(0, 10); c.scale(.8, .8); part(c, 'kern', { blink: false, hut: w === 'klasse' ? 'helm' : w }); }

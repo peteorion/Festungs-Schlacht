@@ -56,10 +56,11 @@ test('Blockierte kommen nicht mehr durch, Entblocken über den Code', async () =
 test('Fremde Felder, Namen und unmögliche Punkte werden nicht gespeichert', async () => {
   const a = await kind(), b = await kind();
   await a.ruf('req', { code: b.code }); await b.ruf('acc', { an: a.id });
-  await a.ruf('stand', { top: [{ ...reise(1e9, 99, '<b>'), n: 'Geheim' }, null, 5, ...Array(30).fill(reise(100))] });
+  await a.ruf('stand', { top: [{ ...reise(1e9, 30, '<b>'), n: 'Geheim' }, reise(1e9, 9999), null, 5, ...Array(30).fill(reise(100))], tag: { ...reise(9000, 60), t: globalThis.Regeln.tagHeute() } });
   const [f] = (await b.ruf('stand')).freunde;
   assert.ok(f.top.length <= 10); assert.deepEqual(Object.keys(f.top[0]).sort(), ['k', 'l', 'p', 'z']);
-  assert.equal(f.top[0].l, 30); assert.equal(f.top[0].k, 'bau'); assert.ok(f.top[0].p < 25000);
+  assert.equal(f.top[0].l, 200); // Endlos-Modus
+  assert.equal(f.top[1].l, 30); assert.equal(f.top[1].k, 'bau'); assert.ok(f.top[1].p < 25000); assert.equal(f.tag.l, 30);
 });
 test('Falsche Codes und zu viele Versuche', async () => {
   const a = await kind();

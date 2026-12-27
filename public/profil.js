@@ -2,7 +2,7 @@
 // Liegt immer im Browser. Ist die Person bei claude.ai angemeldet, wird es zusätzlich in der
 // Datenbank der Seite gesichert, damit es auf Handy und Tablet dasselbe ist.
 {
-const { KOMBI, HAERTE_MAX, SCHMUCK, pruefeStil, wahrzeichen, TYPES, tagHeute, KLASSEN, REIHENFOLGE, SAMMLUNG, AB_STUFE, START_DECK, DECK_MAX, stufeAus, xpFuer, punkteFuer } = Regeln;
+const { KOMBI, HAERTE_MAX, SCHMUCK, LEVELS, LEVEL_MAX, pruefeStil, wahrzeichen, TYPES, tagHeute, KLASSEN, REIHENFOLGE, SAMMLUNG, AB_STUFE, START_DECK, DECK_MAX, stufeAus, xpFuer, punkteFuer } = Regeln;
 const KEY = 'festungs-schlacht-profil';
 const lies = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 let p = { name: '', klasse: 'bau', deck: {}, zeit: 0, laeufe: {}, buch: {}, stil: pruefeStil(), duelle: 0, boss: 0 };
@@ -10,11 +10,11 @@ let db = null, ich = null, geladen = false, laeuft = false, nochmal = false, fre
 const zahl = (x, max) => Math.max(0, Math.min(max, Math.round(Number(x) || 0)));
 const text = x => String(x ?? '').slice(0, 14);
 // Gespeichertes nie ungeprüft übernehmen
-const sauber = l => ({ n: text(l?.n), k: KLASSEN[l?.k] ? l.k : 'bau', l: zahl(l?.l, 30), p: zahl(l?.p, 1e6), x: zahl(l?.x, 1e5), z: zahl(l?.z, 1e14), ...(/^20\d\d-\d\d-\d\d$/.test(l?.t) ? { t: l.t } : {}), ...(l?.r > 0 ? { r: zahl(l.r, HAERTE_MAX) } : {}) }); // t = Reise des Tages
+const sauber = l => ({ n: text(l?.n), k: KLASSEN[l?.k] ? l.k : 'bau', l: zahl(l?.l, LEVEL_MAX), p: zahl(l?.p, 1e6), x: zahl(l?.x, 1e5), z: zahl(l?.z, 1e14), ...(/^20\d\d-\d\d-\d\d$/.test(l?.t) ? { t: l.t } : {}), ...(l?.r > 0 ? { r: zahl(l.r, HAERTE_MAX) } : {}), ...(l?.e ? { e: 1 } : {}) }); // e = Direktstart in den Endlos-Modus, zählt nicht als Sieg über den Drachen; // t = Reise des Tages
 
 function mische(q) { // zwei Stände zusammenführen: Läufe vereinigen, sonst gilt der neuere Stand
   if (!q || typeof q !== 'object') return;
-  for (const [id, l] of Object.entries(q.laeufe || {})) p.laeufe[id] = p.laeufe[id] && p.laeufe[id].n ? p.laeufe[id] : sauber(l);
+  for (const [id, l] of Object.entries(q.laeufe || {})) { const a = p.laeufe[id], b = sauber(l); p.laeufe[id] = a && (a.p > b.p || (a.p === b.p && a.n)) ? a : b; }
   for (const id in KOMBI) if (q.buch?.[id]) p.buch[id] = 1;
   p.duelle = Math.max(p.duelle, zahl(q.duelle, 1e6)); p.boss = Math.max(p.boss, zahl(q.boss, 6));
   if ((q.zeit || 0) > p.zeit) { p.stil = pruefeStil(q.stil); p.zeit = q.zeit; p.name = text(q.name); p.klasse = KLASSEN[q.klasse] ? q.klasse : 'bau'; p.deck = {}; for (const k of REIHENFOLGE) if (Array.isArray(q.deck?.[k])) p.deck[k] = q.deck[k].filter(t => SAMMLUNG.includes(t) || t === wahrzeichen(k)); }
@@ -51,8 +51,8 @@ const xp = () => Object.values(p.laeufe).reduce((a, l) => a + l.x, 0);
 const laeufe = () => Object.values(p.laeufe);
 const stand = { level: () => Math.max(0, ...laeufe().map(l => l.l)), tage: () => laeufe().filter(l => l.t).length, buch: () => Object.keys(p.buch).length, stufe: () => stufeAus(xp()).stufe, duelle: () => p.duelle, boss: () => Math.max(p.boss, Math.floor(stand.level() / 5)), haerte: () => Math.max(0, ...laeufe().filter(l => l.l >= 30).map(l => l.r || 0)) };
 // Wahrzeichen: Boss in Level 20 mit der Klasse besiegt oder zehn Reisen mit ihr gespielt
-const reisen = k => laeufe().filter(l => l.k === k).length, gross = k => reisen(k) >= 10 || laeufe().some(l => l.k === k && l.l >= 20);
-const siege = () => Object.values(p.laeufe).filter(l => l.l >= 30).length;
+const reisen = k => laeufe().filter(l => l.k === k).length, gross = k => reisen(k) >= 10 || laeufe().some(l => l.k === k && l.l >= 20 && !l.e);
+const siege = () => Object.values(p.laeufe).filter(l => l.l >= LEVELS && !l.e).length;
 globalThis.Profil = {
   get klasse() { return this.frei(p.klasse) ? p.klasse : 'bau'; }, set klasse(k) { p.klasse = k; sichern(); },
   get name() { return p.name; },
@@ -71,6 +71,8 @@ globalThis.Profil = {
   deck(k) { return (p.deck[k] || [...START_DECK, wahrzeichen(k)]).filter(t => this.auswahl(k).includes(t) && this.hat(t)).slice(0, DECK_MAX); },
   setDeck(k, d) { p.deck[k] = [...d]; sichern(); },
   neuerLauf(l) { const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6); p.laeufe[id] = sauber({ ...l, n: p.name, z: Date.now() }); sichern(); return id; },
+  // Endlos-Modus: dieselbe Reise fliegt nach dem Drachen weiter, ihr Eintrag wächst mit
+  laufWeiter(id, l) { if (!p.laeufe[id]) return this.neuerLauf(l); p.laeufe[id] = { ...p.laeufe[id], l: l.l, p: l.p, x: l.x, z: Date.now() }; sichern(); return id; },
   benenne(id, n) { n = text(n.trim()); p.name = n; if (p.laeufe[id]) p.laeufe[id].n = n; sichern(); },
   rekord: () => Math.max(0, ...Object.values(p.laeufe).map(l => l.l)),
   liste: () => [...Object.entries(p.laeufe).map(([id, l]) => ({ ...l, id, ich: 1 })), ...fremde].sort((a, b) => b.p - a.p).slice(0, 10),

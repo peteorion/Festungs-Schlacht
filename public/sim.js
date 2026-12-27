@@ -3,6 +3,7 @@
 (() => {
 const N = 7;            // Felder je Inselseite
 const LEVELS = 30;      // 6 Welten mit je 4 Stationen und einem Boss
+const LEVEL_MAX = 200;  // Obergrenze für gespeicherte Ergebnisse aus dem Endlos-Modus
 const TYPES = {
   kern:    { name: 'Kristallkern', hp: 360, mat: 'kristall', text: 'Ist er kaputt, ist der Kampf verloren. Schütze ihn!' },
   holz:    { name: 'Holzmauer', cost: 10, hp: 70, mat: 'holz', wall: 1, text: 'Billig, hält Schüsse in ihrer Bahn auf. Brennt leicht.' },
@@ -190,6 +191,8 @@ const WELTEN = [
       map: ['SSSSSSS', 'KECRCEK', 'CROKORC', 'GTBEBTG', 'IRGXGRI', 'WOBSBOW', '.S.R.S.'] } },
 ];
 WELTEN[4].namen[3] = 'Die Krümelritter';
+const weltBild = level => Math.floor((level - 1) / 5) % 6; // im Endlos-Modus wiederholen sich die Welten, die Stärke bleibt die der letzten
+const schub = level => level > LEVELS ? KURVE.endlos ** (level - LEVELS) : 1;
 const weltOf = level => Math.min(5, Math.floor((level - 1) / 5));
 
 function rng(seed) { // Mulberry32: gleicher Startwert, gleiche Festung
@@ -208,9 +211,9 @@ const kernHp = level => 360 + 80 * weltOf(level);
 // Goldbudget des Gegners im Verhältnis zu dem, was der Spieler bis dahin verdienen konnte
 // boss = Stärke der sechs Bosse, kern = Leben des gegnerischen Kerns, zaeh = Leben aller Bauteile
 const KURVE = { start: .75, ende: 1.5, elite: [1.3, 1.35, 1.3, 1.25, 1.15, 1.1], boss: [.95, 1.6, 1.55, 1.85, 1.7, 2.1], kern: 1.5, zaeh: 1.25, welt: [1, 1.15, 1, 1.05, .93, .87],
-  wucht: [1, 1.05, 1.15, 1.28, 1.4, 1.48, 1.55] }; // Leben und Schaden je Welt, dazwischen gleitend
-const wucht = level => { const q = (level - 1) / 5, i = Math.floor(q); return KURVE.wucht[i] + (KURVE.wucht[i + 1] - KURVE.wucht[i]) * (q - i); };
-const budgetFor = level => goldBis(level) * (KURVE.start + (KURVE.ende - KURVE.start) * Math.min(1, (level - 1) / 28)) * KURVE.welt[weltOf(level)];
+  endlos: 1.03, runde: [1.1, 1.25, 1.1, 1.2, 1, 1.2], rundeBoss: [.84, .82, .75, .78, .57, .85], wucht: [1, 1.05, 1.15, 1.28, 1.4, 1.48, 1.55] }; // Leben und Schaden je Welt, dazwischen gleitend
+const wucht = level => { if (level > LEVELS) return KURVE.wucht[6] * schub(level); const q = (level - 1) / 5, i = Math.floor(q); return KURVE.wucht[i] + (KURVE.wucht[i + 1] - KURVE.wucht[i]) * (q - i); };
+const budgetFor = level => level > LEVELS ? budgetFor(LEVELS) : goldBis(level) * (KURVE.start + (KURVE.ende - KURVE.start) * Math.min(1, (level - 1) / 28)) * KURVE.welt[weltOf(level)];
 
 const PLAENE = {
   wand:   { mauer: .34, reihen: 1, tiefe: [1, 4] },             // geschlossene Mauer vorn
@@ -220,7 +223,7 @@ const PLAENE = {
   sturm:  { mauer: .14, reihen: 1, tiefe: [1, 4] },             // fast nur Waffen
 };
 function zufallsGegner(level, art, seed) {
-  const r = rng(seed), wi = weltOf(level), W = WELTEN[wi], ri = (a, b) => a + Math.floor(r() * (b - a + 1));
+  const r = rng(seed), wi = weltOf(level), W = WELTEN[weltBild(level)], ri = (a, b) => a + Math.floor(r() * (b - a + 1));
   const planName = level < 3 ? 'wand' : Object.keys(PLAENE)[ri(0, 4)], P = PLAENE[planName];
   let gold = budgetFor(level) * (art === 'elite' ? KURVE.elite[wi] : 1);
   const map = new Map(), key = (x, d) => x + d * N, put = (type, x, d) => { if (x < 0 || x >= N || d < 0 || d >= N || map.has(key(x, d)) || form?.loch.includes(key(x, d)) || TYPES[type].cost > gold) return false; gold -= TYPES[type].cost; const p = { type, x, d, st: 1 }; map.set(key(x, d), p); return p; };
@@ -264,14 +267,20 @@ function zufallsGegner(level, art, seed) {
     [n('kanone') * .8, 'Viele Kanonen. Mauern in ihren Bahnen halten sie auf.'],
     [walls < 4 ? 4 : 0, 'Kaum Mauern! Kanonen kommen hier gut durch.'],
   ].sort((a, b) => b[0] - a[0])[0][1];
-  return { name: W.namen[ri(0, W.namen.length - 1)], look: W.look, art, plan: planName, core: Math.round((150 + 17 * level) * KURVE.kern * wucht(level) * (art === 'elite' ? 1.25 : 1)), mul: wucht(level) * (1 + Math.max(0, gold - 150) / 3500), parts, form, gut: W.gut, tip: T };
+  // Endlos: gleiches Budget für alle Welten, runde gleicht aus, dass manche Welten mehr aus ihrem Gold machen
+  const e = level > LEVELS && KURVE.runde[weltBild(level)] * wucht(level);
+  return { name: W.namen[ri(0, W.namen.length - 1)], look: W.look, art, plan: planName, core: Math.round((150 + 17 * Math.min(LEVELS, level)) * KURVE.kern * wucht(level) * (art === 'elite' ? 1.25 : 1)), mul: e || wucht(level) * (1 + Math.max(0, gold - 150) / 3500), parts, form, gut: W.gut, tip: T };
 }
 function bossFor(welt) {
   const W = WELTEN[welt], b = W.boss, parts = [];
   b.map.forEach((row, d) => [...row].forEach((ch, x) => CH[ch] && parts.push({ type: CH[ch], x, d, st: 1 })));
   return { ...b, art: 'boss', boss: 1, mul: b.mul * KURVE.boss[welt], core: Math.round(b.core * KURVE.kern * Math.sqrt(KURVE.boss[welt])), parts, gut: W.gut };
 }
-const enemyFor = (level, art, seed) => art === 'boss' ? bossFor(weltOf(level)) : zufallsGegner(level, art, seed);
+function endlosBoss(level) { // Bosse der ersten Runde, so stark wie der Drache und stärker
+  const i = weltBild(level), b = bossFor(i), D = WELTEN[5].boss, st = i < 2 ? 3 : i < 5 ? 2 : 1;
+  return { ...b, ende: 0, mul: D.mul * KURVE.boss[5] * KURVE.rundeBoss[i] * schub(level), core: Math.round(D.core * KURVE.kern * Math.sqrt(KURVE.boss[5]) * schub(level)), parts: b.parts.map(p => ({ ...p, st: p.type === 'kern' ? 1 : st })) };
+}
+const enemyFor = (level, art, seed) => art === 'boss' ? level > LEVELS ? endlosBoss(level) : bossFor(weltOf(level)) : zufallsGegner(level, art, seed);
 
 // ---------- Weltkarte ----------
 // Vier Reihen mit bis zu drei Stationen, danach der Boss. next = erreichbare Spalten der nächsten Reihe.
@@ -399,6 +408,19 @@ function pruefeBurg(b) { // nimmt nur Festungen an, die man wirklich so bauen ka
 const hutVon = (stil, klasse) => stil.hut === 'klasse' ? KLASSEN[klasse].hut : stil.hut;
 const burgAlsGegner = (b, name, stil = pruefeStil(b.stil)) => ({ name, look: stil.insel, stil, art: 'duell', hut: hutVon(stil, b.k), core: kernHp(DUELL.level), mul: 1, parts: b.parts.map(p => ({ ...p })), gut: [], tip: 'Beide Festungen haben gleich viel Gold gekostet. Finde ihre Schwachstelle!' });
 
+// Fertige Festung für den Direktstart in den Endlos-Modus. A = Waffen reihum, R und B = Helfer, wenn das Deck sie hat
+const VORLAGE = ['SSSSSSS', 'AAAAAAA', 'ARABARA', 'AAAAAAA', 'RABABAR', '.AAXAA.', '..B.R..'];
+function festungBauen(typen, gold, rabatt = 1) {
+  const waffen = typen.filter(t => TYPES[t].dmg && !TYPES[t].gross), helfer = typen.filter(t => TYPES[t].near && t !== 'trampolin'), parts = []; let i = 0;
+  VORLAGE.forEach((reihe, d) => [...reihe].forEach((ch, x) => {
+    if (ch === '.') return;
+    const t = ch === 'X' ? 'kern' : ch === 'S' ? (typen.includes('stein') ? 'stein' : 'holz') : ch !== 'A' && helfer.length ? helfer.includes(CH[ch]) ? CH[ch] : helfer[(x + d) % helfer.length] : waffen[i++ % waffen.length];
+    parts.push({ type: t, x, d, st: 1 }); if (t !== 'kern') gold -= TYPES[t].cost;
+  }));
+  for (const st of [1, 2]) for (const p of parts) if (p.type !== 'kern' && p.st === st) { const k = Math.round(upCost(p.type, st) * rabatt); if (k <= gold) { gold -= k; p.st++; } }
+  return { parts, gold };
+}
+
 class Battle {
   constructor(mine, foe, opt = {}) {
     this.rnd = opt.rnd || Math.random;
@@ -411,11 +433,11 @@ class Battle {
     this.wetter = opt.wetter || null; this.haerte = opt.haerte || 0; this.hart = this.haerte > 2 && (foe.art === 'boss' || foe.art === 'elite') ? 1.15 : 1; this.bossTakt = this.haerte > 6 ? .8 : 1;
     this.level = opt.level || 1; this.kraft = foe.kraft; this.bossIn = 6 * this.bossTakt; this.bossN = 0; this.stormIn = 50;
     this.dmg = [{}, {}]; this.coreDmg = [{}, {}];
-    const star = opt.star || {};
+    const star = opt.star || {}; this.paar = !!opt.mod2; this.erst = this.paar && this.rnd() < .5 ? 1 : 0;
     let id = 0;
     const mk = (side, p, mul, core) => {
       const T = TYPES[p.type]; mul *= 1 + STUFE * ((p.st || 1) - 1);
-      let hp = p.type === 'kern' ? core   : T.hp * mul * KURVE.zaeh; if (!side) hp *= (T.wall ? m.mauer : 1) * m.zaeh; else if (this.haerte > 0) hp *= 1.1;
+      let hp = p.type === 'kern' ? core   : T.hp * mul * KURVE.zaeh; if (!side) hp *= (T.wall ? m.mauer : 1) * m.zaeh; else { if (this.haerte > 0) hp *= 1.1; hp *= opt.mod2?.zaeh || 1; } // mod2 = Klasse der Gegenseite, wenn dort auch ein Mensch gebaut hat
       hp = Math.max(1, Math.round(hp));
       return { id: id++, side, type: p.type, x: p.x, d: p.d, st: p.st || 1, hp, max: hp, mul, burn: 0, stun: 0, frost: 0, bub: side ? 0 : m.schaum, dick: 0, cd: (T.cd || 3) * (.35 + .65 * this.rnd()), kick: 9 };
     };
@@ -551,7 +573,8 @@ class Battle {
     if (this.over) return;
     this.t += dt; const D = this.dauer; for (const k in D) if (D[k] > 0) D[k] -= dt;
     for (const z of this.felder) z.t -= dt; this.felder = this.felder.filter(z => z.t > 0);
-    for (let s = 0; s < 2; s++) for (const u of this.units[s]) {
+    if (this.paar) this.erst ^= 1; // zwischen zwei Menschen fängt abwechselnd die eine und die andere Seite an
+    for (const s of this.erst ? [1, 0] : [0, 1]) for (const u of this.units[s]) {
       u.kick += dt;
       if (u.hp <= 0) continue;
       const T = TYPES[u.type];
@@ -626,5 +649,5 @@ class Battle {
     this.shots = this.shots.filter(s => !s.done);
   }
 }
-globalThis.Regeln = { KOMBI, kombisIn, WETTER, wetterFuer, inselform, HAERTE, HAERTE_MAX, SCHMUCK, pruefeStil, hutVon, GROSS_LEVEL, wahrzeichen, breite, mitte, felder, bahnAbstand, rng, N, LEVELS, START, KURVE, TYPES, PARTS, STUFEN, upCost, worth, SCHATZ, FLUCH, mods, WELTEN, weltOf, FAEHIG, FSTUFE, KRAFT, KLASSEN, REIHENFOLGE, AB_STUFE, SAMMLUNG, START_DECK, DECK_MAX, DECK_MIN, stufeAus, xpFuer, punkteFuer, enemyFor, budgetFor, goldBis, kernHp, reward, weltkarte, zufallAus, mix, tagHeute, tagesPlan, DUELL, duellTeile, burgKosten, pruefeBurg, burgAlsGegner, near, laneTarget, imFeld, feldMitte, Battle };
+globalThis.Regeln = { KOMBI, kombisIn, WETTER, wetterFuer, inselform, HAERTE, HAERTE_MAX, SCHMUCK, pruefeStil, hutVon, GROSS_LEVEL, wahrzeichen, breite, mitte, felder, bahnAbstand, rng, N, LEVELS, LEVEL_MAX, weltBild, festungBauen, START, KURVE, TYPES, PARTS, STUFEN, upCost, worth, SCHATZ, FLUCH, mods, WELTEN, weltOf, FAEHIG, FSTUFE, KRAFT, KLASSEN, REIHENFOLGE, AB_STUFE, SAMMLUNG, START_DECK, DECK_MAX, DECK_MIN, stufeAus, xpFuer, punkteFuer, enemyFor, budgetFor, goldBis, kernHp, reward, weltkarte, zufallAus, mix, tagHeute, tagesPlan, DUELL, duellTeile, burgKosten, pruefeBurg, burgAlsGegner, near, laneTarget, imFeld, feldMitte, Battle };
 })();

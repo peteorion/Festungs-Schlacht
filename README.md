@@ -54,3 +54,7 @@ Netlify selbst verarbeitet wie jeder Webhoster IP-Adressen. Wer die Seite betrei
 - `node werkzeug/uebernehmen.mjs <Ordner>`: übernimmt einen neuen Stand des Prototyps. Danach nichts in `sim.js`, `art.js`, `profil.js`, `game.js` und `index.html` von Hand ändern, denn das würde beim nächsten Übernehmen überschrieben. Die Freunde stecken in `freunde.js` und `freunde.css`.
 
 Schriften: Baloo 2 und Lilita One, freie Lizenz (SIL OFL), Texte in `public/schrift`.
+
+## Das ist neu
+
+Nach einem Update zeigt das Spiel einmal, was sich geändert hat. Die Liste heißt `NEUES` und steht in `game.js`. Bei jedem Update kommt oben ein Eintrag mit der nächsten Nummer `v` dazu.

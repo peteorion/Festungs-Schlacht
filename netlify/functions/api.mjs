@@ -15,7 +15,7 @@ import { getStore } from '@netlify/blobs';
 import { createHash, randomInt } from 'node:crypto';
 import '../../public/sim.js'; // dieselben Spielregeln wie im Browser
 
-const { KLASSEN, HAERTE_MAX, punkteFuer, tagHeute, pruefeBurg } = globalThis.Regeln;
+const { KLASSEN, LEVELS, LEVEL_MAX, HAERTE_MAX, punkteFuer, tagHeute, pruefeBurg } = globalThis.Regeln;
 
 export const config = { path: '/api', rateLimit: { windowLimit: 120, windowSize: 60, aggregateBy: ['ip', 'domain'] } };
 
@@ -31,7 +31,7 @@ const err = (m, status = 400) => Response.json({ err: m }, { status, headers: { 
 // Mehr Punkte als mit lauter Elite-Gegnern und Bossen sind nicht möglich 
 const maxPunkte = l => { let s = 0; for (let i = 1; i <= l; i++) s += punkteFuer(i, i % 5 ? 'elite' : 'boss'); return s; };
 const zahl = (x, max) => Math.max(0, Math.min(max, Math.round(Number(x) || 0)));
-const reise = e => { const l = zahl(e.l, 30), r = zahl(e.r, HAERTE_MAX); return { k: Object.hasOwn(KLASSEN, e.k) ? e.k : 'bau', l, p: zahl(e.p, Math.ceil(maxPunkte(l) * (1 + .1 * r)) + (r ? 30 : 0)), ...(r ? { r } : {}) }; }; // r = Härte
+const reise = (e, max = LEVEL_MAX) => { const l = zahl(e.l, max), r = zahl(e.r, HAERTE_MAX); return { k: Object.hasOwn(KLASSEN, e.k) ? e.k : 'bau', l, p: zahl(e.p, Math.ceil(maxPunkte(l) * (1 + .1 * r)) + (r ? 30 : 0)), ...(r ? { r } : {}) }; }; // r = Härte
 const sauber = top => top.slice(0, 10).filter(e => e && typeof e === 'object').map(e => ({ ...reise(e), z: zahl(e.z, Date.now()) })).filter(e => e.p > 0).sort((a, b) => b.p - a.p);
 const tagGilt = t => t === tagHeute() || t === tagHeute(Date.now() - 864e5);
 
@@ -83,7 +83,7 @@ export default async (req, context) => {
         const a = await lies('auslage/' + id) || {}, burg = b.burg && pruefeBurg(b.burg);
         if (b.burg && !burg) return err('Diese Festung passt nicht zu den Regeln.');
         if (Array.isArray(b.top)) a.top = sauber(b.top);
-        if (b.tag && tagGilt(b.tag.t)) a.tag = { t: b.tag.t, ...reise(b.tag) };
+        if (b.tag && tagGilt(b.tag.t)) a.tag = { t: b.tag.t, ...reise(b.tag, LEVELS) };
         if (burg && JSON.stringify([burg.k, burg.parts]) !== JSON.stringify([a.burg?.k, a.burg?.parts])) a.burg = { ...burg, z: Date.now() }; // z = Fassung
         else if (burg) a.burg.stil = burg.stil; // neuer Schmuck ist keine neue Fassung
         await st.setJSON('auslage/' + id, a);

@@ -1,7 +1,7 @@
 // Freunde und Bestenliste mit eigenem Server (netlify/functions/api.mjs).
 // Namen für Freunde bleiben auf diesem Gerät, der Server kennt nur Codes und Ergebnisse.
 {
-const { KLASSEN, LEVELS, HAERTE_MAX, tagHeute, pruefeBurg } = Regeln;
+const { KLASSEN, LEVELS, LEVEL_MAX, HAERTE_MAX, tagHeute, pruefeBurg } = Regeln;
 const KEY = 'festungs-schlacht-freunde', NAME_MAX = 14;
 const STATUS = ['in', 'out', 'ok'];
 let d = { id: '', sk: '', code: '', namen: {}, freunde: [], oben: {}, burg: null, gesehen: {} };
@@ -10,7 +10,7 @@ const merke = () => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catc
 let zuletzt = 0, laeuft = null, fehler = '', offen = null, meldung = '', schlecht = false, sicher = null, tab = 'beste';
 
 const zahl = (x, max) => Math.max(0, Math.min(max, Math.round(Number(x) || 0)));
-const reise = e => ({ k: KLASSEN[e?.k] ? e.k : 'bau', l: zahl(e?.l, LEVELS), p: zahl(e?.p, 1e6), r: zahl(e?.r, HAERTE_MAX) });
+const reise = e => ({ k: KLASSEN[e?.k] ? e.k : 'bau', l: zahl(e?.l, LEVEL_MAX), p: zahl(e?.p, 1e6), r: zahl(e?.r, HAERTE_MAX) });
 const duelle = x => ({ n: zahl(x?.n, 1e6), s: zahl(x?.s, 1e6), z: Number(x?.z) || 0 });
 const nameVon = f => d.namen[f.id] || f.code;
 function nenne(id, n) { n = String(n || '').trim().slice(0, NAME_MAX); if (n) d.namen[id] = n; else delete d.namen[id]; merke(); }
@@ -65,7 +65,7 @@ function zeichne(html, verdrahte) {
 function gelesen() { for (const f of freunde('ok')) d.gesehen[f.id] = f.er.n; merke(); }
 function zu(danach) { offen = null; letztes = ''; sicher = null; danach(); }
 function sage(t, s) { meldung = t; schlecht = !!s; offen?.(); }
-const klasseText = e => `${KLASSEN[e.k].name}, ${e.l >= LEVELS ? 'alle 30 Level' : `Level ${e.l} geschafft`}`;
+const klasseText = e => `${KLASSEN[e.k].name}, ${e.l > LEVELS ? `endlos bis Level ${e.l}` : e.l >= LEVELS ? 'alle 30 Level' : `Level ${e.l} geschafft`}`;
 
 function freundeSheet() {
   meldung = ''; schlecht = false; letztes = ''; offen = zeigFreunde; zeigFreunde(); frisch(true);
