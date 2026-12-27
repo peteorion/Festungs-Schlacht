@@ -8,14 +8,15 @@
 //   code/<CODE>        { id }
 //   freund/<id>/<id2>  { st: 'in' | 'out' | 'ok' | 'blk', code, at }   Sicht von id auf id2
 //   auslage/<id>       { top: höchstens zehn Reisen [{ k: Klasse, l: Level, p: Punkte, z: Zeit, r: Härte }],
-//                        tag: Reise des Tages { t: Tag, k, l, p }, burg: Duell-Festung { k, parts, z } }
+//                        tag: Reise des Tages { t: Tag, k, l, p }, burg: Duell-Festung { k, parts, z },
+//                        vor: letzte Festung aus einer früheren Woche, für die Wertung des Turniers }
 //   duell/<id>/<id2>   { n: Angriffe von id auf id2, s: davon besiegte Festungen, z: zuletzt besiegte Fassung }
 //   bremse/<id>        { h: Stunde, req, top, duell }
 import { getStore } from '@netlify/blobs';
 import { createHash, randomInt } from 'node:crypto';
 import '../../public/sim.js'; // dieselben Spielregeln wie im Browser
 
-const { KLASSEN, LEVELS, LEVEL_MAX, HAERTE_MAX, punkteFuer, tagHeute, pruefeBurg } = globalThis.Regeln;
+const { KLASSEN, LEVELS, LEVEL_MAX, HAERTE_MAX, punkteFuer, tagHeute, woche, pruefeBurg } = globalThis.Regeln;
 
 export const config = { path: '/api', rateLimit: { windowLimit: 120, windowSize: 60, aggregateBy: ['ip', 'domain'] } };
 
@@ -84,7 +85,10 @@ export default async (req, context) => {
         if (b.burg && !burg) return err('Diese Festung passt nicht zu den Regeln.');
         if (Array.isArray(b.top)) a.top = sauber(b.top);
         if (b.tag && tagGilt(b.tag.t)) a.tag = { t: b.tag.t, ...reise(b.tag, LEVELS) };
-        if (burg && JSON.stringify([burg.k, burg.parts]) !== JSON.stringify([a.burg?.k, a.burg?.parts])) a.burg = { ...burg, z: Date.now() }; // z = Fassung
+        if (burg && JSON.stringify([burg.k, burg.parts]) !== JSON.stringify([a.burg?.k, a.burg?.parts])) {
+          if (a.burg && woche(a.burg.z) < woche()) a.vor = a.burg; // damit trat sie zuletzt im Turnier an
+          a.burg = { ...burg, z: Date.now() }; // z = Fassung
+        }
         else if (burg) a.burg.stil = burg.stil; // neuer Schmuck ist keine neue Fassung
         await st.setJSON('auslage/' + id, a);
       }
@@ -95,9 +99,10 @@ export default async (req, context) => {
         const f = { id: fid, code: v.code, st: v.st };
         if (v.st !== 'ok') return f;
         const [g, a, ich_, er] = await Promise.all([sicht(fid, id), lies('auslage/' + fid), lies(`duell/${id}/${fid}`), lies(`duell/${fid}/${id}`)]);
-        return g?.st === 'ok' ? { ...f, top: a?.top || [], tag: a?.tag || null, burg: a?.burg || null, ich: ich_ || null, er: er || null } : { ...f, top: [] };
+        return g?.st === 'ok' ? { ...f, top: a?.top || [], tag: a?.tag || null, burg: a?.burg || null, vor: a?.vor || null, ich: ich_ || null, er: er || null } : { ...f, top: [] };
       }))).filter(Boolean);
-      return ok({ code: ich.code, freunde });
+      const mein = await lies('auslage/' + id);
+      return ok({ code: ich.code, freunde, mein: { burg: mein?.burg || null, vor: mein?.vor || null } });
     }
 
     case 'duell': { // Ergebnis eines Angriffs; jede Fassung einer Festung zählt nur einmal als besiegt

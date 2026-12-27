@@ -586,6 +586,14 @@ function icon(c, id) { // für Karten, Schätze und Listen; Zeichenfläche ist a
   if (DRAW[id]) return part(c, id, { blink: false });
   if (id === 'figur:schiff') { c.save(); c.translate(0, 8); c.scale(.92, .92); part(c, 'kern', { blink: false, enemy: 1, boss: 'schiff' }); c.restore(); return; }
   if (id.startsWith('figur:')) { c.save(); c.translate(0, -22); c.scale(.25, .25); figur(c, id.slice(6), 0); c.restore(); return; }
+  if (id.startsWith('pokal:')) {
+    const f = { 1: ['#ffc928', '#fff0a8'], 2: ['#c3cbdc', '#f6f9ff'], 3: ['#d98a4a', '#ffd0a0'] }[id.slice(6)]; c.save(); c.translate(0, -18); c.strokeStyle = INK; c.lineJoin = 'round'; c.lineCap = 'round';
+    for (const q of [-1, 1]) for (const [w, col] of [[13, INK], [6, f[0]]]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.moveTo(q * 20, -28); c.bezierCurveTo(q * 44, -30, q * 40, 2, q * 14, 2); c.stroke(); }
+    c.lineWidth = 4; c.strokeStyle = INK; c.fillStyle = f[0]; c.beginPath(); c.moveTo(-6, 4); c.lineTo(6, 4); c.lineTo(8, 20); c.lineTo(-8, 20); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(-26, -40); c.lineTo(26, -40); c.bezierCurveTo(26, -8, 16, 8, 0, 8); c.bezierCurveTo(-16, 8, -26, -8, -26, -40); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = f[1]; c.beginPath(); c.moveTo(-18, -34); c.lineTo(-10, -34); c.bezierCurveTo(-10, -18, -8, -10, -4, -4); c.bezierCurveTo(-14, -8, -18, -22, -18, -34); c.closePath(); c.fill();
+    c.fillStyle = '#7a4fd0'; c.fillRect(-19, 20, 38, 12); c.strokeRect(-19, 20, 38, 12); eyes(c, 0, -20, 5.5, { dir: 1 }); c.restore(); return;
+  }
   if (id.startsWith('schmuck:')) {
     const [a, w, farbe = 'rot', zweit = 'weiss'] = id.slice(8).split('/'); c.save();
     if (a === 'hut') { c.translate(0, 10); c.scale(.8, .8); part(c, 'kern', { blink: false, hut: w === 'klasse' ? 'helm' : w }); }

@@ -15,6 +15,11 @@
 .fmeldung{min-height:22px;font-size:15px}.fmeldung.schlecht{color:#b3123a}
 .wahl2{display:flex;gap:8px;margin-top:10px}.wahl2 button{flex:1;font-size:15px}
 .privat{text-align:left;font-size:14px;margin:14px 0}.privat summary{min-height:44px;display:flex;align-items:center;cursor:pointer;text-decoration:underline}
-.breit{width:100%;font-size:17px;background:#c9f2ff}.duellzeile{margin-top:6px!important}.duellzeile .marke{margin-left:0}
+.breit{width:100%;margin-bottom:12px;font-size:17px;background:#c9f2ff}.duellzeile{margin-top:6px!important}.duellzeile .marke{margin-left:0}
 .freund [data-a=duell]{background:var(--sun)}
 @media(max-width:420px){.neu-freund{grid-template-columns:1fr}}
+
+.turnier li{padding:0;overflow:hidden}.turnier li>*{display:flex;align-items:center;gap:8px;width:100%;padding:6px 10px;margin:0;border:0;box-shadow:none;background:none;text-align:left;font-size:16px;border-radius:0}
+.turnier li span{flex:none;min-width:18px;font-weight:800}.turnier p{flex:1;margin:0;overflow-wrap:anywhere;font-size:15px}.turnier canvas{width:52px;height:47px;flex:none}.turnier strong{white-space:nowrap}
+.preis canvas{width:176px;height:160px}.pokale{display:flex;justify-content:center;gap:14px;margin:6px 0 10px}.pokale span{display:flex;align-items:center}.pokale canvas{width:52px;height:47px}
+.kampfzeile{display:flex;align-items:center;gap:8px}.kampfzeile p{flex:1;overflow-wrap:anywhere}.kampfzeile .sieg{color:#1c7a34}.rechnet{padding:18px 0}

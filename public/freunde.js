@@ -1,10 +1,10 @@
 // Freunde und Bestenliste mit eigenem Server (netlify/functions/api.mjs).
 // Namen für Freunde bleiben auf diesem Gerät, der Server kennt nur Codes und Ergebnisse.
 {
-const { KLASSEN, LEVELS, LEVEL_MAX, HAERTE_MAX, tagHeute, pruefeBurg } = Regeln;
+const { KLASSEN, LEVELS, LEVEL_MAX, HAERTE_MAX, tagHeute, pruefeBurg, woche, vorwoche, turnierKampf } = Regeln;
 const KEY = 'festungs-schlacht-freunde', NAME_MAX = 14;
 const STATUS = ['in', 'out', 'ok'];
-let d = { id: '', sk: '', code: '', namen: {}, freunde: [], oben: {}, burg: null, gesehen: {} };
+let d = { id: '', sk: '', code: '', namen: {}, freunde: [], oben: {}, burg: null, gesehen: {}, mein: null, stand: 0, spiele: {}, pokale: [], gewertet: '' };
 try { d = { ...d, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* neu anfangen */ }
 const merke = () => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* ohne Speicher spielbar */ } };
 let zuletzt = 0, laeuft = null, fehler = '', offen = null, meldung = '', schlecht = false, sicher = null, tab = 'beste';
@@ -12,6 +12,7 @@ let zuletzt = 0, laeuft = null, fehler = '', offen = null, meldung = '', schlech
 const zahl = (x, max) => Math.max(0, Math.min(max, Math.round(Number(x) || 0)));
 const reise = e => ({ k: KLASSEN[e?.k] ? e.k : 'bau', l: zahl(e?.l, LEVEL_MAX), p: zahl(e?.p, 1e6), r: zahl(e?.r, HAERTE_MAX) });
 const duelle = x => ({ n: zahl(x?.n, 1e6), s: zahl(x?.s, 1e6), z: Number(x?.z) || 0 });
+const fest = b => { const g = pruefeBurg(b); return g && { ...g, z: Number(b.z) || 0 }; };
 const nameVon = f => d.namen[f.id] || f.code;
 function nenne(id, n) { n = String(n || '').trim().slice(0, NAME_MAX); if (n) d.namen[id] = n; else delete d.namen[id]; merke(); }
 const meine = () => Profil.liste();   // profil.js liefert die eigenen zehn besten Reisen
@@ -38,9 +39,9 @@ function abgleich(anmelden) {
     let r = await ruf('stand', Object.fromEntries(neu.map(k => [k, alles[k]])));
     if (r.status === 401) { d.code = ''; const n = await ruf('reg'); if (!n.err) { d.code = n.code; r = await ruf('stand', alles); } } // Speicher auf dem Server wurde geleert
     if (r.err) { fehler = r.err; return; }
-    fehler = ''; Object.assign(d.oben, stand); d.code = r.code;
+    fehler = ''; Object.assign(d.oben, stand); d.code = r.code; d.mein = { burg: fest(r.mein?.burg), vor: fest(r.mein?.vor) }; d.stand = Date.now();
     d.freunde = (Array.isArray(r.freunde) ? r.freunde : []).filter(f => f && STATUS.includes(f.st)).map(f => ({ id: String(f.id), code: String(f.code), st: f.st, top: (Array.isArray(f.top) ? f.top : []).slice(0, 10).map(reise),
-      tag: f.tag ? { ...reise(f.tag), t: String(f.tag.t) } : null, burg: pruefeBurg(f.burg) && { ...pruefeBurg(f.burg), z: Number(f.burg.z) }, ich: duelle(f.ich), er: duelle(f.er) }));
+      tag: f.tag ? { ...reise(f.tag), t: String(f.tag.t) } : null, burg: fest(f.burg), vor: fest(f.vor), ich: duelle(f.ich), er: duelle(f.er) }));
     merke();
   })().finally(() => { laeuft = null; });
 }
@@ -50,7 +51,7 @@ async function frisch(anmelden) { await abgleich(anmelden); marke(); if (offen) 
 const UI = () => Spiel.oberflaeche, $ = id => document.getElementById(id);
 const neueAngriffe = f => Math.max(0, f.er.n - (d.gesehen[f.id] || 0));
 const anzahl = () => { const n = freunde('in').length + freunde('ok').filter(neueAngriffe).length; return n ? `<b class="marke" aria-label="${n} Neuigkeiten">${n}</b>` : ''; };
-const marke = () => { const b = $('freunde'); if (b) b.innerHTML = 'Freunde' + anzahl(); };
+const marke = () => { const b = $('freunde'); if (b) b.innerHTML = 'Freunde' + anzahl(); const m = $('modi'); if (m && pokalWartet() && !m.innerHTML.includes('Pokal')) m.insertAdjacentHTML('beforeend', '<b class="marke">Pokal!</b>'); };
 // Neu zeichnen, ohne dass Getipptes, Cursor und Blätterstand verloren gehen. Unverändertes bleibt stehen.
 let letztes = '';
 function zeichne(html, verdrahte) {
@@ -92,7 +93,7 @@ function zeigFreunde() {
     <h3>Freund hinzufügen</h3>
     <div class="neu-freund"><label>Code<input id="fcode" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="BLAU-TIGER-47"></label><label>Name<input id="fname" maxlength="${NAME_MAX}" autocomplete="off" placeholder="Wie heißt er oder sie?"></label><button id="dazu" class="gross">Anfrage schicken</button></div>
     <p class="fmeldung ${schlecht || (!meldung && fehler) ? 'schlecht' : ''}" role="status">${esc(meldung || fehler)}</p>
-    <details class="privat"><summary>Was wird gespeichert?</summary>Auf dem Server liegen nur eine zufällige Gerätenummer, dein Freundescode, wer mit wem befreundet ist, deine zehn besten Reisen und die Reise des Tages (Klasse, Level, Punkte, Zeitpunkt), deine Duell-Festung und wie deine Duelle ausgingen. Namen bleiben auf diesem Gerät. Das alles sehen nur angenommene Freunde.</details>
+    <details class="privat"><summary>Was wird gespeichert?</summary>Auf dem Server liegen nur eine zufällige Gerätenummer, dein Freundescode, wer mit wem befreundet ist, deine zehn besten Reisen und die Reise des Tages (Klasse, Level, Punkte, Zeitpunkt), deine Duell-Festung (für das Turnier auch die aus der Vorwoche) und wie deine Duelle ausgingen. Namen bleiben auf diesem Gerät. Das alles sehen nur angenommene Freunde.</details>
     <button class="gross" id="ok">Zurück</button>`, () => {
     $('ok').onclick = () => { gelesen(); zu(titel); };
     $('burg').onclick = () => { gelesen(); zu(() => duell()); };
@@ -146,6 +147,76 @@ function zeigListe(neu) {
   });
 }
 
+// ---------- Turnier ----------
+// Jede Woche jeder gegen jeden, einmal vorn und einmal hinten. Jedes Gerät rechnet die Kämpfe selbst aus:
+// Gleiche Festungen und gleiche Woche ergeben überall denselben Kampf, deshalb muss der Server nichts rechnen.
+const PLAETZE = 12, POKAL = ['', 'Goldpokal', 'Silberpokal', 'Bronzepokal'];
+const imFeld = (x, w) => [x?.burg, x?.vor].find(b => b && woche(b.z) <= w); // die Festung, die in dieser Woche zuletzt galt
+const teilnehmer = w => [{ id: d.id, name: 'Du', burg: imFeld(d.mein, w) }, ...freunde('ok').map(f => ({ id: f.id, name: nameVon(f), burg: imFeld(f, w) }))].filter(t => t.burg).slice(0, PLAETZE);
+const kampfText = (w, a, b) => `${w}/${a.id}.${a.burg.z}/${b.id}.${b.burg.z}`;
+const paarungen = T => T.flatMap(a => T.filter(b => b !== a).map(b => [a, b]));
+const dabei = T => T.length > 1 && T[0].id === d.id;
+const pokalWartet = () => { const w = woche(); return !!d.code && woche(d.stand) === w && d.gewertet !== vorwoche(w) && dabei(teilnehmer(vorwoche(w))); };
+let rechnung = 0;
+async function rechne(w, T, sage) { // in kleinen Häppchen, damit nichts ruckelt; Ergebnis = Restleben des Kerns, minus heißt b gewinnt
+  const nr = ++rechnung, offenK = paarungen(T).filter(([a, b]) => !(kampfText(w, a, b) in d.spiele)); let n = offenK.length;
+  for (const [a, b] of offenK) {
+    const text = kampfText(w, a, b), k = turnierKampf(a.burg, b.burg, text); sage(n--);
+    while (!k.over) { const t = performance.now(); while (!k.over && performance.now() - t < 14) k.step(1 / 60); await new Promise(r => setTimeout(r)); if (nr !== rechnung) return false; }
+    const i = k.over === 'sieg' ? 0 : 1; d.spiele[text] = (i ? -1 : 1) * Math.max(.001, Math.round(1000 * k.core(i).hp / k.core(i).max) / 1000);
+  }
+  if (offenK.length) { const da = woche(); for (const t in d.spiele) if (!t.startsWith(da) && !t.startsWith(vorwoche(da))) delete d.spiele[t]; merke(); }
+  return true;
+}
+function tabelle(w, T) {
+  const Z = new Map(T.map(t => [t, { t, s: 0, n: 0, rest: 0 }]));
+  for (const [a, b] of paarungen(T)) { const e = d.spiele[kampfText(w, a, b)]; if (e === undefined) continue; Z.get(a).n++; Z.get(b).n++; const g = Z.get(e > 0 ? a : b); g.s++; g.rest += Math.abs(e); }
+  return [...Z.values()].sort((a, b) => b.s - a.s || b.rest - a.rest || (a.t.id < b.t.id ? -1 : 1));
+}
+const zeilen = (L, knopf) => { const { esc, icon } = UI(); return `<ol class="best turnier">${L.map((z, i) => `<li class="${z.t.id === d.id ? 'ich' : ''}"><${knopf ? `button data-n="${esc(z.t.id)}"` : 'div'}><span>${i + 1}</span>${icon(i < 3 ? 'pokal:' + (i + 1) : 'k:' + KLASSEN[z.t.burg.k].hut)}<p><b>${esc(z.t.name)}</b><br>${KLASSEN[z.t.burg.k].name}</p><strong>${z.s} ${z.s === 1 ? 'Sieg' : 'Siege'}</strong></${knopf ? 'button' : 'div'}></li>`).join('')}</ol>`; };
+function turnier() { meldung = ''; letztes = ''; sieger = null; offen = zeigTurnier; zeigTurnier(); frisch(); }
+let laeuftT = false, sieger = null; // sieger = Wertung der letzten Woche, die gerade gefeiert wird
+async function zeigTurnier() {
+  const { titel, duell, modiSheet, S, esc, icon } = UI(), w = woche(), alt = vorwoche(w), T = teilnehmer(w), voll = !paarungen(T).some(([a, b]) => !(kampfText(w, a, b) in d.spiele));
+  const zurueck = '<button id="ok" class="gross">Zurück</button>', wartet = pokalWartet();
+  const heim = () => { rechnung++; zu(modiSheet); }, bauen = () => { rechnung++; zu(() => duell()); };
+  if (sieger) return;
+  if (!d.code || !d.mein?.burg && !d.burg || T.length < 2) {
+    const ohne = !freunde('ok').length, grund = ohne ? 'Für das Turnier brauchst du mindestens einen Freund im Spiel. Tauscht zuerst eure Freundescodes.' : !d.burg ? 'Baue zuerst deine Duell-Festung. Dann bist du automatisch dabei.' : 'Sobald ein Freund auch eine Duell-Festung gebaut hat, geht es los!';
+    return zeichne(`<h2>Turnier</h2>${icon('pokal:1')}<p>Jede Woche kämpfen eure Duell-Festungen gegeneinander. Wer die meisten Kämpfe gewinnt, bekommt den Goldpokal.</p><p><b>${grund}</b></p>${fehler ? `<p class="fmeldung schlecht">${esc(fehler)}</p>` : ''}${pokale()}<div class="reihe">${ohne ? '<button class="gross" id="zuf">Zu den Freunden</button>' : d.burg ? '' : '<button class="gross" id="burg">Festung bauen</button>'}<button id="ok">Zurück</button></div>`, () => {
+      $('ok').onclick = heim; if ($('zuf')) $('zuf').onclick = () => { letztes = ''; freundeSheet(); }; if ($('burg')) $('burg').onclick = bauen;
+    });
+  }
+  const L = tabelle(w, T);
+  zeichne(`<h2>Turnier</h2><p>Jeder kämpft zweimal gegen jeden. Bis Sonntagabend kannst du deine Festung noch verbessern, am Montag gibt es Pokale.</p>
+    ${voll && !wartet ? `${zeilen(L, 1)}<p>Tippe auf einen Namen, dann kannst du die Kämpfe anschauen.</p>` : '<p class="rechnet" role="status"><b>Die Festungen kämpfen gerade …</b><br><span id="rest"></span></p>'}
+    ${fehler ? `<p class="fmeldung schlecht">${esc(fehler)} Du siehst den letzten Stand.</p>` : ''}${pokale()}<button id="burg" class="breit">Meine Duell-Festung umbauen</button><br>${zurueck}`, () => {
+    $('ok').onclick = heim; $('burg').onclick = bauen; $('decke').querySelectorAll('[data-n]').forEach(b => b.onclick = () => zeigKaempfe(w, T, b.dataset.n));
+  });
+  if (laeuftT) return; laeuftT = true;
+  try {
+    const rest = n => { if ($('rest')) $('rest').textContent = `Noch ${n} ${n === 1 ? 'Kampf' : 'Kämpfe'}`; };
+    if (wartet) { // zuerst die letzte Woche werten
+      const A = teilnehmer(alt); if (await rechne(alt, A, rest)) {
+      const E = tabelle(alt, A), p = E.findIndex(z => z.t.id === d.id) + 1; d.gewertet = alt; if (p < 4) d.pokale.push({ w: alt, p, n: E.length }); merke();
+      sieger = E; letztes = ''; S.sieg();
+      zeichne(`<h2>${p === 1 ? 'Du hast gewonnen!' : 'Das Turnier ist vorbei!'}</h2>${p < 4 ? `<div class="preis">${icon('pokal:' + p)}</div><p>Platz ${p} von ${E.length}. Du bekommst den <b>${POKAL[p]}</b>!</p>` : `<p>Du bist auf Platz ${p} von ${E.length}. Diese Woche geht es weiter!</p>`}${zeilen(E)}<button class="gross" id="ok">Zum neuen Turnier</button>`, () => { $('ok').onclick = turnier; });
+      }
+    } else if (!voll) await rechne(w, T, rest);
+  } finally { laeuftT = false; }
+  if ((wartet || !voll) && !sieger && offen === zeigTurnier) { letztes = ''; zeigTurnier(); }
+}
+function pokale() { const { icon } = UI(), n = [1, 2, 3].map(p => d.pokale.filter(x => x.p === p).length); return d.pokale.length ? `<div class="pokale" aria-label="Deine Pokale">${n.map((x, i) => x ? `<span>${icon('pokal:' + (i + 1))}<b>${x}×</b></span>` : '').join('')}</div>` : ''; }
+function zeigKaempfe(w, T, id) {
+  const { esc, schau } = UI(), ich = T.find(t => t.id === id); if (!ich) return;
+  const L = paarungen(T).filter(p => p.includes(ich)).sort(([a, b], [e, f]) => T.indexOf(a === ich ? b : a) - T.indexOf(e === ich ? f : e));
+  offen = () => {}; letztes = ''; // ein Abgleich im Hintergrund wirft hier niemanden hinaus
+  zeichne(`<h2>${ich.id === d.id ? 'Deine Kämpfe' : `Kämpfe von ${esc(ich.name)}`}</h2><p>Der grüne Name hat gewonnen.</p>${L.map(([a, b], i) => { const e = d.spiele[kampfText(w, a, b)]; return `<div class="freund kampfzeile"><p><b class="${e > 0 ? 'sieg' : ''}">${esc(a.name)}</b> gegen <b class="${e > 0 ? '' : 'sieg'}">${esc(b.name)}</b></p><button data-i="${i}">Anschauen</button></div>`; }).join('')}<button class="gross" id="ok">Zurück</button>`, () => {
+    $('ok').onclick = turnier;
+    $('decke').querySelectorAll('[data-i]').forEach(k => k.onclick = () => { const [a, b] = L[k.dataset.i], ruf = t => ({ name: t.name, burg: t.burg }); zu(() => schau(ruf(a), ruf(b), kampfText(w, a, b), () => { letztes = ''; zeigKaempfe(w, T, id); })); });
+  });
+}
+
 // Reise des Tages: Ergebnisse der Freunde kommen in dieselbe Liste
 const eigeneTage = Profil.tagesliste;
 Profil.tagesliste = t => [...eigeneTage.call(Profil, t), ...freunde('ok').filter(f => f.tag?.t === t).map(f => ({ ...f.tag, n: nameVon(f) }))].sort((a, b) => b.p - a.p);
@@ -163,5 +234,5 @@ Profil.neuerLauf = function (l) { const id = eintragen.call(this, l); setTimeout
 setInterval(() => { if (!document.hidden && (offen || Spiel.phase === 'start') && Date.now() - zuletzt > (offen ? 15e3 : 90e3)) frisch(); }, 5e3);
 addEventListener('online', () => frisch());
 addEventListener('load', () => { frisch(); if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* spielt auch ohne */ }); });
-globalThis.Freunde = { anzahl, sheet: freundeSheet, liste, burg, melde, stil };
+globalThis.Freunde = { turnier, pokalWartet, anzahl, sheet: freundeSheet, liste, burg, melde, stil };
 }

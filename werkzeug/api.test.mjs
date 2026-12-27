@@ -109,3 +109,18 @@ test('Wahrzeichen: vier freie Felder, höchstens eins, nur eigene Klasse', () =>
   const b = new Battle([k, kran(0, 0), { type: 'huhn', x: 5, d: 5, st: 1 }], { core: kernHp(1), mul: 1, parts: [{ ...k }] }); b.units[0][2].hp = 0;
   for (let i = 0; i < 600; i++) b.step(1 / 60); assert.ok(b.units[0][2].hp > 0, 'Kran stellt Zerstörtes wieder auf');
 });
+
+test('Turnier: die Festung der Vorwoche bleibt für die Wertung stehen', async () => {
+  const [a, b] = await paar(), echt = Date.now, tag = 864e5, { woche, vorwoche, turnierKampf } = globalThis.Regeln;
+  assert.equal(woche(Date.UTC(2026, 11, 27, 22, 30)), '2026-12-21'); assert.equal(woche(Date.UTC(2026, 11, 27, 23, 30)), '2026-12-28', 'Montag beginnt um Mitternacht in Berlin'); assert.equal(vorwoche('2026-12-28'), '2026-12-21');
+  try {
+    let t = Date.UTC(2027, 5, 9, 12); Date.now = () => t; // ein Mittwoch
+    await b.ruf('stand', { burg: burg(1) }); const eins = (await a.ruf('stand')).freunde[0]; assert.equal(eins.vor, null);
+    t += tag; await b.ruf('stand', { burg: burg(2) }); const zwei = (await a.ruf('stand')).freunde[0]; assert.equal(zwei.vor, null, 'gleiche Woche, es zählt nur die neue');
+    t += 5 * tag; await b.ruf('stand', { burg: burg(3) }); t += 1000; await b.ruf('stand', { burg: burg(4) });
+    const drei = await a.ruf('stand'); assert.equal(drei.freunde[0].vor.z, zwei.burg.z); assert.equal(drei.freunde[0].burg.parts[0].x, 4); assert.deepEqual(drei.mein, { burg: null, vor: null });
+    assert.equal((await b.ruf('stand')).mein.vor.z, zwei.burg.z);
+  } finally { Date.now = echt; }
+  const lauf = () => { const k = turnierKampf(burg(1), burg(5), 'x'); while (!k.over) k.step(1 / 60); return [k.over, k.t, k.core(0).hp, k.core(1).hp]; };
+  assert.deepEqual(lauf(), lauf());
+});

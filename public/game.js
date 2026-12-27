@@ -1,6 +1,6 @@
 // Ablauf, Bedienung und Darstellung. Regeln: sim.js, Zeichnungen: art.js
 {
-const { KOMBI, kombisIn, WETTER, wetterFuer, inselform, HAERTE, HAERTE_MAX, SCHMUCK, hutVon, GROSS_LEVEL, wahrzeichen, breite, mitte, felder, bahnAbstand, rng, N, LEVELS, weltBild, festungBauen, START, TYPES, PARTS, STUFEN, upCost, worth, SCHATZ, FLUCH, mods, WELTEN, weltOf, FAEHIG, FSTUFE, KLASSEN, REIHENFOLGE, AB_STUFE, START_DECK, DECK_MAX, DECK_MIN, stufeAus, xpFuer, punkteFuer, enemyFor, reward, weltkarte, zufallAus, mix, tagHeute, tagesPlan, DUELL, duellTeile, burgKosten, pruefeBurg, burgAlsGegner, near, laneTarget, imFeld, feldMitte, Battle } = Regeln;
+const { KOMBI, kombisIn, WETTER, wetterFuer, inselform, HAERTE, HAERTE_MAX, SCHMUCK, hutVon, GROSS_LEVEL, wahrzeichen, breite, mitte, felder, bahnAbstand, rng, N, LEVELS, weltBild, festungBauen, START, TYPES, PARTS, STUFEN, upCost, worth, SCHATZ, FLUCH, mods, turnierKampf, WELTEN, weltOf, FAEHIG, FSTUFE, KLASSEN, REIHENFOLGE, AB_STUFE, START_DECK, DECK_MAX, DECK_MIN, stufeAus, xpFuer, punkteFuer, enemyFor, reward, weltkarte, zufallAus, mix, tagHeute, tagesPlan, DUELL, duellTeile, burgKosten, pruefeBurg, burgAlsGegner, near, laneTarget, imFeld, feldMitte, Battle } = Regeln;
 const { INK, iso, shape, ell } = Kunst;
 const $ = id => document.getElementById(id);
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -30,7 +30,7 @@ function neueReise(k = Profil.klasse, haerte = 0) {
     types: [...K.start], star: {}, gratis: {}, parts: [{ type: 'kern', x: 3, d: 4 }], wahl: null, schatz: [], fluch: [], karte: weltkarte(), pos: null, ort: null, weg: [] };
 }
 const ort = r => r.duell ? '-duell' : r.frei ? '-frei' : r.zwei ? '-zwei' : r.endlos ? '-endlos' : r.tag ? '-tag' : '-reise';
-const save = () => store(ort(run), run);
+const save = () => { if (!run.schau) store(ort(run), run); }; // beim Zuschauen gibt es nichts zu merken
 // Bei der Reise des Tages würfeln alle Geräte dasselbe
 const zufall = name => run.tag ? zufallAus(`${run.tag}/${run.level}/${name}`) : Math.random;
 function tagesReise(tag) {
@@ -57,7 +57,7 @@ const kraft = () => mods(run.schatz, run.fluch, run.klasse);
 const teurer = () => kraft().rabatt * (run.haerte > 5 ? 1.15 : 1), ausbau = p => Math.round(upCost(p.type, p.st || 1) * teurer()), wert = p => worth(p, teurer());
 const maxLeben = () => run.haerte > 7 ? 2 : 3;
 const ruhig = art => art === 'schatz' || art === 'ereignis'; // Stationen ohne Kampf
-const ohneReise = () => !!(run.duell || run.frei || run.zwei); // Modi ohne Weltkarte, Leben und Punkte
+const ohneReise = () => !!(run.duell || run.frei || run.zwei || run.schau); // Modi ohne Weltkarte, Leben und Punkte
 const wetter = () => { if (ohneReise() || !run.ort) return null; const k = run.karte[run.ort.r][run.ort.c]; return wetterFuer(run.level, k.art, k.seed); };
 
 // ---------- Ton ----------
@@ -518,7 +518,7 @@ const icon = t => `<canvas data-t="${t}" width="176" height="160"></canvas>`;
 function icons(root) { root.querySelectorAll('canvas[data-t]').forEach(k => { const q = k.getContext('2d'); if (k.classList.contains('gross-bild')) q.translate(176, 270); else q.translate(88, 128); q.scale(1.3, 1.3); if (k.classList.contains('gross-bild')) q.scale(1.9, 1.9); Kunst.icon(q, k.dataset.t); }); }
 const HERZ = v => `<svg viewBox="0 0 24 24"><path d="M12 21C5 15.500 2 12 2 8a5 5 0 0 1 10-1.500A5 5 0 0 1 22 8c0 4-3 7.500-10 13z" fill="${v ? '#ff4d6a' : '#d9cfe0'}" stroke="#2a1a4a" stroke-width="2.600" stroke-linejoin="round"/></svg>`;
 function kopf() {
-  const lv = run.level - (run.wahl ? 1 : 0); $('stufe').textContent = run.duell ? 'Duell' : run.frei ? 'Freies Bauen' : run.zwei ? `${run.zwei.n[run.zwei.dran]} baut` : run.endlos ? `Endlos, Level ${lv}` : run.tag ? `Tagesreise, Level ${run.level - (run.wahl ? 1 : 0)}` : `Level ${run.level - (run.wahl ? 1 : 0)} von ${LEVELS}`; $('leben').hidden = ohneReise(); $('raus').hidden = !run.duell && !run.frei; $('raus').textContent = run.frei ? 'Gegner' : 'Fertig'; $('start').textContent = run.zwei ? 'Fertig!' : 'Kampf!'; $('gegner').textContent = phase === 'karte' || phase === 'truhe' ? WELTEN[weltBild(run.level)].name : foe.name; $('gold').textContent = run.frei ? '∞' : run.gold;
+  const lv = run.level - (run.wahl ? 1 : 0); $('stufe').textContent = run.schau ? 'Turnier' : run.duell ? 'Duell' : run.frei ? 'Freies Bauen' : run.zwei ? `${run.zwei.n[run.zwei.dran]} baut` : run.endlos ? `Endlos, Level ${lv}` : run.tag ? `Tagesreise, Level ${run.level - (run.wahl ? 1 : 0)}` : `Level ${run.level - (run.wahl ? 1 : 0)} von ${LEVELS}`; $('leben').hidden = ohneReise(); $('raus').hidden = !run.duell && !run.frei; $('raus').textContent = run.frei ? 'Gegner' : 'Fertig'; $('start').textContent = run.zwei ? 'Fertig!' : 'Kampf!'; $('gegner').textContent = phase === 'karte' || phase === 'truhe' ? WELTEN[weltBild(run.level)].name : foe.name; $('gold').textContent = run.frei ? '∞' : run.gold; $('gold').parentNode.hidden = !!run.schau;
   $('leben').innerHTML = Array.from({ length: maxLeben() }, (_, i) => HERZ(i < run.leben)).join(''); $('leben').setAttribute('aria-label', `${run.leben} von ${maxLeben()} Leben`);
   $('ton').innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#2a1a4a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="#ffc928"/>${ton ? '<path d="M16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/>' : '<path d="M17 9.500l5 5M22 9.500l-5 5"/>'}</svg>`;
 }
@@ -609,9 +609,9 @@ $('menu').addEventListener('click', menueSheet);
 function menueSheet() {
   if (phase === 'ende') return; // der Kampf ist gerade entschieden
   const kampf = phase === 'kampf';
-  blatt(`<h2>Pause</h2><p>${run.duell ? 'Deine Duell-Festung' : run.frei ? 'Freies Bauen' : run.zwei ? `${esc(run.zwei.n[0])} gegen ${esc(run.zwei.n[1])}` : `${run.endlos ? 'Endlos-Modus, ' : run.tag ? 'Reise des Tages, ' : ''}Level ${run.level}, ${run.punkte.toLocaleString('de-DE')} Punkte`}</p><div class="wege"><button class="gross" id="ok">Weiterspielen</button><button id="mton">${ton ? 'Ton ausschalten' : 'Ton einschalten'}</button>${kampf ? '' : '<button id="heim">Speichern und zum Startbild</button>'}${ohneReise() ? '' : '<button id="abbruch">Reise abbrechen</button>'}</div>`);
+  blatt(`<h2>Pause</h2><p>${run.schau ? 'Turnier' : run.duell ? 'Deine Duell-Festung' : run.frei ? 'Freies Bauen' : run.zwei ? `${esc(run.zwei.n[0])} gegen ${esc(run.zwei.n[1])}` : `${run.endlos ? 'Endlos-Modus, ' : run.tag ? 'Reise des Tages, ' : ''}Level ${run.level}, ${run.punkte.toLocaleString('de-DE')} Punkte`}</p><div class="wege"><button class="gross" id="ok">Weiterspielen</button><button id="mton">${ton ? 'Ton ausschalten' : 'Ton einschalten'}</button>${run.schau ? '<button id="schluss">Zurück zum Turnier</button>' : kampf ? '' : '<button id="heim">Speichern und zum Startbild</button>'}${ohneReise() ? '' : '<button id="abbruch">Reise abbrechen</button>'}</div>`);
   $('ok').onclick = () => { $('decke').hidden = true; }; $('mton').onclick = () => { tonWechsel(); menueSheet(); };
-  if (!kampf) $('heim').onclick = titel;
+  if (run.schau) $('schluss').onclick = schauEnde; else if (!kampf) $('heim').onclick = titel;
   if (!ohneReise()) $('abbruch').onclick = abbruchSheet;
 }
 function abbruchSheet() {
@@ -736,7 +736,7 @@ function grundText() { // woran die Niederlage lag, mit einem Rat
   return `<p>Deinen Kern haben vor allem <b>${NAME[src] || 'fliegende Geschosse'}</b> erwischt. ${RAT[src] || 'Schütze ihn mit Blasen und mehr Mauern.'}</p>`.replace(/haben vor allem <b>(das|die|der) /, 'hat vor allem <b>$1 ');
 }
 function ergebnis() {
-  if (run.duell) return duellErgebnis(); if (run.frei) return freiErgebnis(); if (run.zwei) return zweiErgebnis();
+  if (run.schau) return schauErgebnis(); if (run.duell) return duellErgebnis(); if (run.frei) return freiErgebnis(); if (run.zwei) return zweiErgebnis();
   if (battle.over === 'sieg') {
     S.sieg(); const art = run.karte[run.ort.r][run.ort.c].art, boss = art === 'boss', esel = Math.round(battle.units[0].filter(u => u.type === 'esel' && u.hp > 0).reduce((a, u) => a + 12 * u.mul * (battle.hat(u, 'schatz') ? 2 : 1), 0)), g = reward(run.level, art) + kraft().gold + esel; run.gold += g;
     if (run.level === LEVELS && !run.endlos) { run.xp += xpFuer(run.level, art); run.punkte += punkte(art); return abschluss(true, '<p>Drache Donnerschreck ist besiegt und alle sechs Welten sind frei!</p>'); }
@@ -865,7 +865,7 @@ function modiSheet() {
     ['endlos', 'figur:drache', 'Endlos-Modus', e ? `Deine Reise wartet in Level ${e.level}.` : sieg ? 'Hinter dem Drachen geht es immer weiter.' : 'Besiege zuerst den Drachen in Level 30.', ''],
     ['frei', 'kran', 'Freies Bauen', 'Unendlich Gold und alle Gebäude. Probiere alles aus!', ''],
     ['zwei', 'k:schiff', 'Zu zweit', z ? `${z.zwei.n[0]} gegen ${z.zwei.n[1]}, es steht ${z.zwei.s.join(' zu ')}.` : 'Baut nacheinander an einem Gerät und kämpft gegeneinander.', ''],
-    ...(globalThis.Freunde?.turnier ? [['turnier', 'schmuck:symbol/krone', 'Turnier', 'Eine Woche lang kämpfen die Duell-Festungen aller Freunde um den Pokal.', '']] : []),
+    ...(globalThis.Freunde?.turnier ? [['turnier', 'pokal:1', 'Turnier', 'Jede Woche kämpfen eure Duell-Festungen um den Pokal.', Freunde.pokalWartet() ? 'Pokal!' : '']] : []),
   ];
   const d = blatt(`<h2>Spielmodi</h2><div class="liste wahl modi">${L.map(([id, b, n, t, m]) => `<button data-m="${id}" ${id === 'endlos' && !sieg && !e ? 'disabled' : ''}>${icon(b)}<p><b>${n}</b>${m ? ` <b class="marke">${m}</b>` : ''}<br>${esc(t)}</p></button>`).join('')}</div><button class="gross" id="ok">Zurück</button>`);
   const W = { tag: () => tagesSheet(), endlos: () => endlosSheet(), frei: freiStart, zwei: zweiSheet, turnier: () => Freunde.turnier() };
@@ -921,7 +921,7 @@ function freiErgebnis() {
 }
 // Zu zweit an einem Gerät: beide bauen verdeckt, dann kämpfen die Festungen ohne Fähigkeiten
 const ZWEI_STIL = { insel: 'wueste', tier: 'pinguin', farbe: 'blau' }, ZWEI_GOLD = [[500, 'Klein'], [1000, 'Mittel'], [2000, 'Groß']];
-const zweiStil = i => i ? Regeln.pruefeStil(ZWEI_STIL) : Profil.stil, meinStil = () => run?.zwei ? zweiStil(run.zwei.dran) : Profil.stil;
+const zweiStil = i => i ? Regeln.pruefeStil(ZWEI_STIL) : Profil.stil, meinStil = () => run?.schau ? run.schau.stil : run?.zwei ? zweiStil(run.zwei.dran) : Profil.stil;
 function zweiSheet() {
   const alt = lade('-zwei'), w = { n: ['', ''], k: ['bau', 'bau'], gold: 1000, ...(alt ? { n: [...alt.zwei.n], k: [...alt.zwei.k], gold: alt.zwei.gold } : {}) };
   const zeig = () => {
@@ -984,6 +984,17 @@ function duellErgebnis() {
   blatt(`<h2>${sieg ? 'Gewonnen!' : 'Verloren!'}</h2>${sieg ? `<p>${gegner ? `Du hast die Festung von <b>${esc(gegner.name)}</b> besiegt!` : 'Deine Festung hat den Übungsgegner geschafft.'}</p>` : grundText()}<div class="reihe"><button class="gross" id="weiter">Umbauen</button><button id="zuf">Zu den Freunden</button></div>`);
   $('weiter').onclick = duellBau; $('zuf').onclick = () => { duellAblegen(); Freunde.sheet(); };
 }
+// Turnierkampf anschauen: gleicher Text und gleiche Schritte ergeben genau den Kampf, der in der Tabelle steht
+function schau(a, b, text, danach) { // a und b = { name, burg }
+  if (run) save(); const stil = Regeln.pruefeStil(a.burg.stil);
+  run = { ...neueReise(a.burg.k), karte: null, form: null, level: DUELL.level, parts: a.burg.parts, schau: { n: [a.name, b.name], stil, danach } };
+  battle = turnierKampf(a.burg, b.burg, text, b.name); foe = burgAlsGegner(b.burg, b.name); setHimmel(foe.look); pick = sel = null; plan = false; fx = []; acc = 0; phase = 'kampf'; kopf(); $('gegner').textContent = `${a.name} gegen ${b.name}`; kampfAnfang(a.name, b.name, true);
+}
+function schauEnde() { const { danach } = run.schau; phase = 'start'; endT = 0; battle = zielt = null; fx = []; $('app').hidden = true; run = altesSpiel(load('-reise')); foe = enemyFor(5, 'boss'); danach(); }
+function schauErgebnis() {
+  const i = battle.over === 'sieg' ? 0 : 1, d = battle.dmg[i], best = Object.keys(d).filter(k => TYPES[k]).sort((a, b) => d[b] - d[a])[0]; S.sieg();
+  blatt(`<h2>${run.schau.n[i] === 'Du' ? 'Du gewinnst!' : `${esc(run.schau.n[i])} gewinnt!`}</h2>${best ? `<p>Der Held war: <b>${esc(TYPES[best].name)}</b> mit ${Math.round(d[best])} Schaden.</p>` : ''}<button class="gross" id="ok">Zurück zum Turnier</button>`); $('ok').onclick = schauEnde;
+}
 function duellAblegen() { const b = pruefeBurg({ k: run.klasse, parts: run.parts.map(p => ({ ...p, st: p.st || 1 })), stil: Profil.stil }); if (b) Freunde.burg(b); save(); return !!b; }
 $('raus').addEventListener('click', () => {
   if (run.frei) return freiSheet();
@@ -996,6 +1007,7 @@ function fortsetzen() { if (run.wahl) { karte(); karten(); } else if (run.tausch
 // Mit jedem Update pflegen: oben einen Eintrag mit der nächsten Nummer v ergänzen. netz = nur in der Fassung mit Freunden.
 // Wer schon gespielt hat, sieht beim nächsten Start einmal alles, was seit dem letzten Besuch dazukam.
 const NEUES = [
+  { v: 3, b: 'pokal:1', t: 'Turnier mit Freunden', d: 'Jede Woche kämpft eure Duell-Festung gegen die Festungen aller Freunde. Du kannst jeden Kampf anschauen, und am Montag gibt es Pokale.', netz: 1 },
   { v: 2, b: 'k:krone', t: 'Spielmodi', d: 'Im Startbild gibt es jetzt den Knopf „Spielmodi“. Dort findest du auch die Reise des Tages.' },
   { v: 2, b: 'figur:drache', t: 'Endlos-Modus', d: 'Hast du den Drachen besiegt, kannst du weiterfliegen. Die Gegner werden immer stärker. Wie weit kommst du?' },
   { v: 2, b: 'kran', t: 'Freies Bauen', d: 'Unendlich Gold und alle Gebäude! Such dir einen Gegner aus und probiere verrückte Festungen aus.' },
@@ -1020,7 +1032,7 @@ function titel() {
   const heute = tagHeute(), alt = lade('-tag');
   if (alt && alt.tag !== heute) { if (alt.punkte > 0) Profil.neuerLauf({ k: alt.klasse, l: alt.level - 1, p: alt.punkte, x: alt.xp, t: alt.tag }); store('-tag', null); } // der Tag ist vorbei
   phase = 'start'; $('app').hidden = true; foe = enemyFor(5, 'boss'); battle = null; zielt = null; fx = [];
-  blatt(`<p style="margin-top:0">Baue deine Festung, fliege durch sechs Welten und besiege den Drachen in Level 30!</p>${balken(Profil.stufe())}<div class="reihe">${run ? `<button class="gross" id="weiter">Weiter (Level ${run.level})</button><button id="neu">Neue Reise</button>` : '<button class="gross" id="neu">Losfliegen!</button>'}</div><div class="reihe menue"><button id="modi">Spielmodi${Profil.tagesLauf(heute) ? '' : '<b class="marke">Neu</b>'}</button><button id="best">Bestenliste</button><button id="buch">Sammelbuch</button><button id="schmuck">Schmücken</button>${globalThis.Freunde ? `<button id="freunde">Freunde${Freunde.anzahl()}</button>` : ''}<button id="neues">Das ist neu</button></div>`, true);
+  blatt(`<p style="margin-top:0">Baue deine Festung, fliege durch sechs Welten und besiege den Drachen in Level 30!</p>${balken(Profil.stufe())}<div class="reihe">${run ? `<button class="gross" id="weiter">Weiter (Level ${run.level})</button><button id="neu">Neue Reise</button>` : '<button class="gross" id="neu">Losfliegen!</button>'}</div><div class="reihe menue"><button id="modi">Spielmodi${Profil.tagesLauf(heute) ? '' : '<b class="marke">Neu</b>'}${globalThis.Freunde?.pokalWartet() ? '<b class="marke">Pokal!</b>' : ''}</button><button id="best">Bestenliste</button><button id="buch">Sammelbuch</button><button id="schmuck">Schmücken</button>${globalThis.Freunde ? `<button id="freunde">Freunde${Freunde.anzahl()}</button>` : ''}<button id="neues">Das ist neu</button></div>`, true);
   $('neu').onclick = () => klassenSheet(); $('best').onclick = () => listenSheet(); $('modi').onclick = modiSheet; $('neues').onclick = () => neuSheet(); $('buch').onclick = buchSheet; $('schmuck').onclick = () => schmuckSheet();
   if (globalThis.Freunde) $('freunde').onclick = () => Freunde.sheet();
   if (run) $('weiter').onclick = fortsetzen;
@@ -1029,5 +1041,5 @@ run = altesSpiel(run); if (run) setHimmelStill(WELTEN[weltBild(run.level)].look)
 addEventListener('resize', resize); addEventListener('contextmenu', e => e.target === cv && e.preventDefault());
 new ResizeObserver(() => calm && place(1)).observe($('buehne'));
 titel(); neuBeimStart(); resize(); Profil.verbinde(() => { if (phase === 'start' && $('decke').classList.contains('start')) titel(); }); requestAnimationFrame(loop);
-globalThis.Spiel = { fortsetzen, ziehe, oberflaeche: { blatt, icon, esc, S, titel, rang, duell }, get run() { return run; }, get foe() { return foe; }, get battle() { return battle; }, get phase() { return phase; }, get zielt() { return zielt; }, at, tick, kartenOrt, offen, reihe, bau, karte, set foe(f) { foe = f; } }; // für Tests
+globalThis.Spiel = { fortsetzen, ziehe, oberflaeche: { blatt, icon, esc, S, titel, rang, duell, schau, modiSheet }, get run() { return run; }, get foe() { return foe; }, get battle() { return battle; }, get phase() { return phase; }, get zielt() { return zielt; }, at, tick, kartenOrt, offen, reihe, bau, karte, set foe(f) { foe = f; } }; // für Tests
 }

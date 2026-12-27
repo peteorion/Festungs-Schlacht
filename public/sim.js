@@ -649,5 +649,11 @@ class Battle {
     this.shots = this.shots.filter(s => !s.done);
   }
 }
-globalThis.Regeln = { KOMBI, kombisIn, WETTER, wetterFuer, inselform, HAERTE, HAERTE_MAX, SCHMUCK, pruefeStil, hutVon, GROSS_LEVEL, wahrzeichen, breite, mitte, felder, bahnAbstand, rng, N, LEVELS, LEVEL_MAX, weltBild, festungBauen, START, KURVE, TYPES, PARTS, STUFEN, upCost, worth, SCHATZ, FLUCH, mods, WELTEN, weltOf, FAEHIG, FSTUFE, KRAFT, KLASSEN, REIHENFOLGE, AB_STUFE, SAMMLUNG, START_DECK, DECK_MAX, DECK_MIN, stufeAus, xpFuer, punkteFuer, enemyFor, budgetFor, goldBis, kernHp, reward, weltkarte, zufallAus, mix, tagHeute, tagesPlan, DUELL, duellTeile, burgKosten, pruefeBurg, burgAlsGegner, near, laneTarget, imFeld, feldMitte, Battle };
+// Turnier: eine Woche geht von Montag bis Sonntag und heißt nach ihrem Montag. Gleicher Text, gleicher Kampf auf jedem Gerät
+const tagVor = (tag, n) => { const d = new Date(tag + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
+const woche = t => { const tag = tagHeute(t); return tagVor(tag, (new Date(tag + 'T12:00:00Z').getUTCDay() + 6) % 7); };
+const vorwoche = w => tagVor(w, 7);
+const turnierKampf = (a, b, text, name = '') => new Battle(a.parts, burgAlsGegner(b, name), { level: DUELL.level, mod: mods([], [], a.k), mod2: mods([], [], b.k), rnd: zufallAus(text) });
+
+globalThis.Regeln = { woche, vorwoche, turnierKampf, KOMBI, kombisIn, WETTER, wetterFuer, inselform, HAERTE, HAERTE_MAX, SCHMUCK, pruefeStil, hutVon, GROSS_LEVEL, wahrzeichen, breite, mitte, felder, bahnAbstand, rng, N, LEVELS, LEVEL_MAX, weltBild, festungBauen, START, KURVE, TYPES, PARTS, STUFEN, upCost, worth, SCHATZ, FLUCH, mods, WELTEN, weltOf, FAEHIG, FSTUFE, KRAFT, KLASSEN, REIHENFOLGE, AB_STUFE, SAMMLUNG, START_DECK, DECK_MAX, DECK_MIN, stufeAus, xpFuer, punkteFuer, enemyFor, budgetFor, goldBis, kernHp, reward, weltkarte, zufallAus, mix, tagHeute, tagesPlan, DUELL, duellTeile, burgKosten, pruefeBurg, burgAlsGegner, near, laneTarget, imFeld, feldMitte, Battle };
 })();
