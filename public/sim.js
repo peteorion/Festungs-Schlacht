@@ -44,8 +44,8 @@ const REIHENFOLGE = ['bau', 'pirat', 'zauber', 'erfinder']; // jede geschaffte R
 const START_DECK = ['stein', 'huhn', 'wasser', 'windrad', 'blase'];
 // Erfahrung: Stufe n -> n+1 kostet 60 * n
 const stufeAus = xp => { let n = 1, rest = xp; while (rest >= 60 * n) { rest -= 60 * n; n++; } return { stufe: n, rest, bis: 60 * n }; };
-const xpFuer = (level, art) => Math.round((10 + 2 * level) * (art === 'boss' ? 3 : art === 'elite' ? 1.5 : art === 'schatz' ? .5 : 1));
-const punkteFuer = (level, art) => Math.round(100 * (1 + level / 10) * (art === 'boss' ? 4 : art === 'elite' ? 2 : art === 'schatz' ? .5 : 1));
+const xpFuer = (level, art) => Math.round((10 + 2 * level) * (art === 'boss' ? 3 : art === 'elite' ? 1.5 : art === 'schatz' || art === 'ereignis' ? .5 : 1));
+const punkteFuer = (level, art) => Math.round(100 * (1 + level / 10) * (art === 'boss' ? 4 : art === 'elite' ? 2 : art === 'schatz' || art === 'ereignis' ? .5 : 1));
 const STUFEN = 3, STUFE = .4; // je Ausbaustufe +40 % Leben und Wirkung
 const upCost = (type, st) => Math.round(TYPES[type].cost * (st === 1 ? 1.2 : 2));
 const worth = (p, rabatt = 1) => p.type === 'kern' ? 0 : (p.gratis ? 0 : TYPES[p.type].cost) + ((p.st || 1) > 1 ? Math.round(upCost(p.type, 1) * rabatt) : 0) + ((p.st || 1) > 2 ? Math.round(upCost(p.type, 2) * rabatt) : 0);
@@ -105,6 +105,49 @@ function mods(schatz = [], fluch = [], klasse = 'bau') {
     schaden: s('kessel') ? 1.12 : 1, tempo: f('rost') ? .88 : 1, rabatt: klasse === 'bau' ? .85 : 1, magie: klasse === 'zauber' ? 1.15 : 1, zaeh: klasse === 'erfinder' ? 1.1 : 1,
   };
 }
+
+// ---------- Geheime Kombinationen ----------
+// Steht b direkt neben a, bekommt a eine neue Wirkung. Entdeckte Kombinationen stehen im Sammelbuch.
+const KOMBI = {
+  feuerhuhn:  { name: 'Feuerhuhn', a: 'huhn', b: 'chili', text: 'Die Hühner setzen ihr Ziel in Brand.', rat: 'Was passiert, wenn ein Federvieh zu scharf isst?' },
+  dampf:      { name: 'Dampfspritze', a: 'wasser', b: 'chili', text: 'Heißer Dampf macht 60 % mehr Schaden.', rat: 'Nasses wird stärker, wenn man ihm richtig einheizt.' },
+  honig:      { name: 'Honigkanone', a: 'kanone', b: 'bienen', text: 'Klebrige Kartoffeln halten getroffene Waffen kurz an.', rat: 'Kartoffeln mit etwas Süßem aus dem Korb kleben fürchterlich.' },
+  eistorte:   { name: 'Eistorte', a: 'torte', b: 'schnee', text: 'Torten bremsen getroffene Waffen für 3 Sekunden.', rat: 'Ein Nachtisch, der erst gut gekühlt richtig gemein wird.' },
+  seifenwall: { name: 'Seifenwall', a: 'stein', b: 'blase', text: 'Die Mauer hält 40 % mehr aus.', rat: 'Frisch geputzte Steine sind besonders zäh.' },
+  wirbel:     { name: 'Bienenwirbel', a: 'bienen', b: 'windrad', text: 'Es fliegt eine Biene mehr los.', rat: 'Mit Rückenwind summt es gleich viel mehr.' },
+  werkstatt:  { name: 'Turbo-Werkstatt', a: 'robo', b: 'windrad', text: 'Repariert doppelt so schnell.', rat: 'Wer schraubt, freut sich über frischen Wind.' },
+  schleuder:  { name: 'Igelschleuder', a: 'trampolin', b: 'stachel', text: 'Zurückgeschleuderte Geschosse machen doppelten Schaden.', rat: 'Hüpfen neben etwas Stacheligem? Autsch!' },
+  schatz:     { name: 'Schatzmagnet', a: 'esel', b: 'magnet', text: 'Der Goldesel bringt doppelt so viel Gold.', rat: 'Ein Grautier findet mehr, wenn Metall von selbst angeflogen kommt.' },
+  enter:      { name: 'Enterkommando', a: 'dreier', b: 'papagei', klasse: 'pirat', text: 'Die Kugeln machen 25 % mehr Schaden.', rat: 'Piraten zielen besser, wenn ein bunter Vogel ansagt.' },
+  sternturm:  { name: 'Sternenturm', a: 'zauber', b: 'kugel', klasse: 'zauber', text: 'Funken springen auf vier statt zwei Bauteile über.', rat: 'Wer in die Zukunft sieht, zaubert weiter.' },
+  brennglas:  { name: 'Brennglas', a: 'laser', b: 'drohne', klasse: 'erfinder', text: 'Der Strahl macht 35 % mehr Schaden.', rat: 'Fliegende Helfer richten die Lupe genau aus.' },
+};
+function kombisIn(parts) { // alle Paare [Kombination, verwandeltes Bauteil, Partner]
+  const out = []; for (const id in KOMBI) for (const a of parts) if (a.type === KOMBI[id].a) { const b = parts.find(q => q.type === KOMBI[id].b && near(a, q)); if (b) out.push([id, a, b]); }
+  return out;
+}
+
+// ---------- Wetter und Inselformen ----------
+const WETTER = {
+  wind:   { name: 'Wind', text: 'Jedes vierte fliegende Geschoss wird abgetrieben und landet daneben.' },
+  regen:  { name: 'Regen', text: 'Feuer macht nur halb so viel Schaden und geht schnell aus.' },
+  hitze:  { name: 'Hitzewelle', text: 'Brände dauern doppelt so lange.' },
+  schnee: { name: 'Schneetreiben', text: 'Alle Waffen schießen 15 % langsamer.' },
+};
+function wetterFuer(level, art, seed) { // gilt für beide Inseln; am Anfang und bei Bossen ist es immer ruhig
+  if (level < 4 || (art !== 'normal' && art !== 'elite')) return null;
+  const r = rng(seed ^ 0x5bd1e995); return r() < .4 ? Object.keys(WETTER)[Math.floor(r() * 4)] : null;
+}
+// Löcher kann man nicht bebauen, Waffen auf Hügeln machen mehr Schaden. Feld = x + d * N.
+const HUEGEL = 1.2;
+function inselform(r, tabu = []) {
+  const f = mix([...Array(N * N).keys()].filter(k => k >= N && k < N * 5 && !tabu.includes(k)), r); return { loch: f.slice(0, 2), huegel: f.slice(2, 5) };
+}
+
+// ---------- Härtestufen ----------
+// Jede ganz geschaffte Reise öffnet die nächste. Die Regeln addieren sich, je Stufe gibt es 10 % mehr Punkte.
+const HAERTE = [null, 'Gegner halten 10 % mehr aus.', 'Du startest mit 40 Gold weniger.', 'Elite-Gegner und Bosse machen 15 % mehr Schaden.', 'Nach einer Niederlage gibt es kein Trostgold.', 'Truhen sind doppelt so oft verflucht.', 'Verbessern kostet 15 % mehr.', 'Bosse setzen ihre Kraft schneller ein.', 'Du hast nur zwei Leben.'];
+const HAERTE_MAX = HAERTE.length - 1;
 
 // ---------- Welten ----------
 // w = Gewichte der Bauteile, plan = bevorzugte Baupläne, gut = hilfreiche Bauteile für den Spieler
@@ -168,8 +211,9 @@ function zufallsGegner(level, art, seed) {
   const r = rng(seed), wi = weltOf(level), W = WELTEN[wi], ri = (a, b) => a + Math.floor(r() * (b - a + 1));
   const planName = level < 3 ? 'wand' : Object.keys(PLAENE)[ri(0, 4)], P = PLAENE[planName];
   let gold = budgetFor(level) * (art === 'elite' ? KURVE.elite[wi] : 1);
-  const map = new Map(), key = (x, d) => x + d * N, put = (type, x, d) => { if (x < 0 || x >= N || d < 0 || d >= N || map.has(key(x, d)) || TYPES[type].cost > gold) return false; gold -= TYPES[type].cost; const p = { type, x, d, st: 1 }; map.set(key(x, d), p); return p; };
+  const map = new Map(), key = (x, d) => x + d * N, put = (type, x, d) => { if (x < 0 || x >= N || d < 0 || d >= N || map.has(key(x, d)) || form?.loch.includes(key(x, d)) || TYPES[type].cost > gold) return false; gold -= TYPES[type].cost; const p = { type, x, d, st: 1 }; map.set(key(x, d), p); return p; };
   const kx = ri(1, N - 2), kd = ri(3, level < 6 ? 4 : 5), kern = { type: 'kern', x: kx, d: kd, st: 1 }; map.set(key(kx, kd), kern);
+  const form = level > 3 && r() < .5 ? inselform(r, [key(kx, kd)]) : null;
   // 1. Mauern
   let wallGold = gold * P.mauer; const cells = [];
   if (P.ring) for (const [a, b] of [[0, -1], [-1, 0], [1, 0], [-1, -1], [1, -1], [0, 1], [0, -2], [-1, 1], [1, 1]]) cells.push([kx + a, kd + b]);
@@ -208,7 +252,7 @@ function zufallsGegner(level, art, seed) {
     [n('kanone') * .8, 'Viele Kanonen. Mauern in ihren Bahnen halten sie auf.'],
     [walls < 4 ? 4 : 0, 'Kaum Mauern! Kanonen kommen hier gut durch.'],
   ].sort((a, b) => b[0] - a[0])[0][1];
-  return { name: W.namen[ri(0, W.namen.length - 1)], look: W.look, art, plan: planName, core: Math.round((150 + 17 * level) * KURVE.kern * wucht(level) * (art === 'elite' ? 1.25 : 1)), mul: wucht(level) * (1 + Math.max(0, gold - 150) / 3500), parts, gut: W.gut, tip: T };
+  return { name: W.namen[ri(0, W.namen.length - 1)], look: W.look, art, plan: planName, core: Math.round((150 + 17 * level) * KURVE.kern * wucht(level) * (art === 'elite' ? 1.25 : 1)), mul: wucht(level) * (1 + Math.max(0, gold - 150) / 3500), parts, form, gut: W.gut, tip: T };
 }
 function bossFor(welt) {
   const W = WELTEN[welt], b = W.boss, parts = [];
@@ -223,9 +267,9 @@ function weltkarte(rnd = Math.random) {
   const ri = n => Math.floor(rnd() * n), seed = () => Math.floor(rnd() * 2 ** 31), rows = [];
   const weg = ri(4); // in der ersten Reihe fehlt oft eine Station
   rows.push([0, 1, 2].map(c => c === weg ? null : { art: 'normal', seed: seed(), next: [] }));
-  const ohne = 1 + ri(3); // in einer Reihe gibt es keine Truhe
+  const ohne = 1 + ri(3); // in einer Reihe gibt es statt der Truhe ein Ereignis
   for (let r = 1; r < 4; r++) {
-    const a = ['normal', r === ohne ? 'normal' : 'schatz', rnd() < .85 ? 'elite' : 'normal'];
+    const a = ['normal', r === ohne ? 'ereignis' : 'schatz', rnd() < .85 ? 'elite' : 'normal'];
     for (let i = 2; i > 0; i--) { const j = ri(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
     rows.push(a.map(art => ({ art, seed: seed(), next: [] })));
   }
@@ -263,6 +307,29 @@ function tagesPlan(tag) {
   return { klasse, deck: ['stein', ...mix(frei, r).slice(0, DECK_MAX - 1)] };
 }
 
+// ---------- Schmuck ----------
+// Sieht nur gut aus. wer = Bedingung zum Freischalten, geprüft mit dem Stand aus profil.js
+const SCHMUCK = {
+  insel: {
+    meine:  { name: 'Grüne Wiese' },
+    herbst: { name: 'Herbstwald', wer: ['level', 10], text: 'Schaffe Level 10.' },
+    wueste: { name: 'Goldene Wüste', wer: ['tage', 3], text: 'Spiele drei Reisen des Tages.' },
+    zucker: { name: 'Zuckerinsel', wer: ['buch', 5], text: 'Entdecke 5 Kombinationen.' },
+    eis:    { name: 'Eisinsel', wer: ['level', 20], text: 'Schaffe Level 20.' },
+    sturm:  { name: 'Nachtinsel', wer: ['level', 30], text: 'Besiege den Drachen.' },
+  },
+  flagge: {
+    rot:     { name: 'Rote Flagge' },
+    blau:    { name: 'Blaue Flagge' },
+    huhn:    { name: 'Hühnerflagge', wer: ['buch', 2], text: 'Entdecke 2 Kombinationen.' },
+    stern:   { name: 'Sternenflagge', wer: ['stufe', 5], text: 'Erreiche Erfahrungsstufe 5.' },
+    schwert: { name: 'Duellflagge', wer: ['duelle', 1], text: 'Besiege die Festung eines Freundes.' },
+    krone:   { name: 'Kronenflagge', wer: ['haerte', 1], text: 'Gewinne eine Reise mit Härte 1.' },
+    bunt:    { name: 'Bunte Flagge', wer: ['buch', 9], text: 'Entdecke 9 Kombinationen.' },
+  },
+};
+const pruefeStil = s => ({ insel: Object.hasOwn(SCHMUCK.insel, s?.insel ?? '') ? s.insel : 'meine', flagge: Object.hasOwn(SCHMUCK.flagge, s?.flagge ?? '') ? s.flagge : 'rot' });
+
 // ---------- Duell-Festungen ----------
 // Alle bauen mit demselben Gold auf demselben Level, damit Duelle unter Freunden gerecht sind.
 const DUELL = { level: 11, gold: 1000, faeh: 2 };
@@ -277,9 +344,9 @@ function pruefeBurg(b) { // nimmt nur Festungen an, die man wirklich so bauen ka
     da.add(p.x + p.d * N); parts.push({ type: p.type, x: p.x, d: p.d, st: p.st });
   }
   if (parts.filter(p => p.type === 'kern').length !== 1 || !parts.some(p => TYPES[p.type].dmg) || burgKosten(parts, b.k) > DUELL.gold) return null;
-  return { k: b.k, parts };
+  return { k: b.k, parts, stil: pruefeStil(b.stil) };
 }
-const burgAlsGegner = (b, name) => ({ name, look: 'wiese', art: 'duell', hut: KLASSEN[b.k].hut, core: kernHp(DUELL.level), mul: 1, parts: b.parts.map(p => ({ ...p })), gut: [], tip: 'Beide Festungen haben gleich viel Gold gekostet. Finde ihre Schwachstelle!' });
+const burgAlsGegner = (b, name) => ({ name, look: b.stil.insel, flagge: b.stil.flagge, art: 'duell', hut: KLASSEN[b.k].hut, core: kernHp(DUELL.level), mul: 1, parts: b.parts.map(p => ({ ...p })), gut: [], tip: 'Beide Festungen haben gleich viel Gold gekostet. Finde ihre Schwachstelle!' });
 
 class Battle {
   constructor(mine, foe, opt = {}) {
@@ -290,13 +357,14 @@ class Battle {
     const mal = f => ({ ...f, n: m.eingriffe + (FAEHIG[f.id].ziel ? 1 : 0) });
     this.faeh = { off: mal(F.off), def: mal(F.def) };
     this.dauer = { turbo: 0, zeitlupe: 0, nebel: 0, spiegel: 0 };
-    this.level = opt.level || 1; this.kraft = foe.kraft; this.bossIn = 6; this.bossN = 0; this.stormIn = 50;
+    this.wetter = opt.wetter || null; this.haerte = opt.haerte || 0; this.hart = this.haerte > 2 && (foe.art === 'boss' || foe.art === 'elite') ? 1.15 : 1; this.bossTakt = this.haerte > 6 ? .8 : 1;
+    this.level = opt.level || 1; this.kraft = foe.kraft; this.bossIn = 6 * this.bossTakt; this.bossN = 0; this.stormIn = 50;
     this.dmg = [{}, {}]; this.coreDmg = [{}, {}];
     const star = opt.star || {};
     let id = 0;
     const mk = (side, p, mul, core) => {
       const T = TYPES[p.type]; mul *= 1 + STUFE * ((p.st || 1) - 1);
-      let hp = p.type === 'kern' ? core   : T.hp * mul * KURVE.zaeh; if (!side) hp *= (T.wall ? m.mauer : 1) * m.zaeh;
+      let hp = p.type === 'kern' ? core   : T.hp * mul * KURVE.zaeh; if (!side) hp *= (T.wall ? m.mauer : 1) * m.zaeh; else if (this.haerte > 0) hp *= 1.1;
       hp = Math.max(1, Math.round(hp));
       return { id: id++, side, type: p.type, x: p.x, d: p.d, st: p.st || 1, hp, max: hp, mul, burn: 0, stun: 0, frost: 0, bub: side ? 0 : m.schaum, dick: 0, cd: (T.cd || 3) * (.35 + .65 * this.rnd()), kick: 9 };
     };
@@ -304,10 +372,14 @@ class Battle {
       mine.map(p => mk(0, p, 1 + .25 * (star[p.type] || 0), kernHp(opt.level || 1) + m.kern)),
       foe.parts.map(p => mk(1, p, foe.mul, foe.core)),
     ];
-    for (const l of this.units) for (const u of l) { u.nb = l.filter(v => near(u, v)); u.kugeln = u.nb.filter(v => v.type === 'kugel'); }
+    for (const l of this.units) for (const u of l) { u.nb = l.filter(v => near(u, v)); u.kugeln = u.nb.filter(v => v.type === 'kugel'); u.kombi = {}; u.oben = !!(u.side ? foe.form : opt.form)?.huegel.includes(u.x + u.d * N); }
+    for (const s of foe.art === 'duell' ? [0, 1] : [0]) for (const id in KOMBI) for (const u of this.units[s]) if (u.type === KOMBI[id].a) { // nur Spieler kennen Kombinationen
+      const da = u.nb.filter(v => v.type === KOMBI[id].b); if (!da.length) continue; u.kombi[id] = da; if (id === 'seifenwall') u.hp = u.max = Math.round(u.max * 1.4);
+    }
     this.kerne = this.units.map(l => l.find(u => u.type === 'kern'));
     this.bossMul = foe.mul;
   }
+  hat(u, id) { return !!u.kombi?.[id]?.some(v => v.hp > 0); }
   core(s) { return this.kerne[s]; }
   alive(s) { return this.units[s].filter(u => u.hp > 0); }
   emit(k, o) { this.events.push({ k, ...o }); }
@@ -337,9 +409,10 @@ class Battle {
       if (this.dauer.nebel > 0 && this.rnd() < .6) return this.emit('daneben', { u });
       if (this.dauer.spiegel > 0) { const f = this.units[1].find(v => v.id === s.from.id); this.emit('zurueck', { u }); if (f) this.hurt(f, s.dmg, 'spiegel'); return; }
     }
+    if (this.wetter === 'wind' && T.aim && T.aim !== 'bahn' && this.rnd() < .25) return this.emit('verweht', { u });
     if (T.aim && T.aim !== 'bahn') { // Trampolin wirft Fliegendes zurück
       const j = [u, ...u.nb].find(v => v.type === 'trampolin' && v.hp > 0 && v.cd <= 0), f = this.units[1 - u.side].find(v => v.id === s.from.id);
-      if (j) { j.cd = 4; j.kick = 0; this.emit('sprung', { u: j }); if (f && f.hp > 0) this.shots.push({ type: s.type, from: j, to: f, dmg: s.dmg * j.mul, t: 0, fly: s.fly, zurueck: 1 }); return; }
+      if (j) { j.cd = 4; j.kick = 0; this.emit('sprung', { u: j }); if (f && f.hp > 0) this.shots.push({ type: s.type, from: j, to: f, dmg: s.dmg * j.mul * (this.hat(j, 'schleuder') ? 2 : 1), t: 0, fly: s.fly, zurueck: 1 }); return; }
     }
     this.emit('einschlag', { s });
     if (s.type === 'riese') {
@@ -348,18 +421,20 @@ class Battle {
     }
     const fire = T.fire || ['feuerregen', 'atem', 'feuerwerk', 'satellit'].includes(s.type);
     let n = s.dmg;
-    if (fire) n *= M.mat === 'holz' ? 2 : M.mat === 'stein' ? .5 : 1;
+    if (fire) n *= (M.mat === 'holz' ? 2 : M.mat === 'stein' ? .5 : 1) * (this.wetter === 'regen' ? .5 : 1);
     if (s.type === 'torte' && M.wall) n *= 2;
     if (s.type === 'wasser' && u.type === 'chili') { n *= 2.5; u.stun = 3; }
     if (s.type === 'wasser') u.burn = 0;
     if (T.frost && u.bub <= 0) u.frost = T.frost;
     const shielded = u.bub > 0;
     this.hurt(u, n, s.type, 0, s.type === 'bienen' || s.type === 'schwarm');
+    if (s.type === 'torte' && !shielded && M.dmg && this.hat(s.from, 'eistorte')) u.frost = 3;
+    if (s.type === 'kanone' && !shielded && M.dmg && this.hat(s.from, 'honig')) u.stun = Math.max(u.stun, .6);
     if (s.type === 'papagei' && !shielded) u.stun = Math.max(u.stun, 1.5);
     if (u.type === 'stachel' && T.aim === 'bahn') { const f = this.units[1 - u.side].find(v => v.id === s.from.id); if (f) this.hurt(f, n * .35 * u.mul, 'stachel'); if (this.over) return; }
-    if (s.type === 'zauber') for (const f of foes.filter(v => v !== u && v.hp > 0).sort((a, b) => Math.hypot(a.x - u.x, a.d - u.d) - Math.hypot(b.x - u.x, b.d - u.d)).slice(0, 2)) { this.emit('funke', { u, v: f }); this.hurt(f, n * .7, 'zauber'); }
+    if (s.type === 'zauber') for (const f of foes.filter(v => v !== u && v.hp > 0).sort((a, b) => Math.hypot(a.x - u.x, a.d - u.d) - Math.hypot(b.x - u.x, b.d - u.d)).slice(0, this.hat(s.from, 'sternturm') ? 4 : 2)) { this.emit('funke', { u, v: f }); this.hurt(f, n * .7, 'zauber'); }
     if (s.type === 'laser') for (const f of foes) if (f !== u && f.x === u.x) this.hurt(f, n, 'laser');
-    if (fire && !shielded && u.hp > 0 && M.mat !== 'stein') { u.burn = 4 * (u.side ? this.mod.brand : 1); u.glut = s.kraft || 1; }
+    if ((fire || (s.type === 'huhn' && this.hat(s.from, 'feuerhuhn'))) && !shielded && u.hp > 0 && M.mat !== 'stein') { u.burn = 4 * (u.side ? this.mod.brand : 1) * (this.wetter === 'regen' ? .3 : this.wetter === 'hitze' ? 2 : 1); u.glut = s.kraft || 1; }
     if (T.splash) for (const f of u.nb) this.hurt(f, n * T.splash, s.type);
   }
   aim(u) {
@@ -407,7 +482,7 @@ class Battle {
     return true;
   }
   bossKraft() {
-    const k = this.core(1), m = this.bossMul, mine = this.alive(0); let kind = this.kraft; this.bossIn = 10;
+    const k = this.core(1), m = this.bossMul * this.hart, mine = this.alive(0); let kind = this.kraft; this.bossIn = 10 * this.bossTakt;
     if (kind === 'drache') { kind = this.bossN % 2 ? 'feuerregen' : 'atem'; if (k.hp < k.max / 2) { this.bossIn = 6; if (!this.wut) { this.wut = true; this.emit('wut', {}); } } }
     this.bossN++; this.emit('kraft', { kind });
     if (kind === 'breitseite') for (let x = 0; x < N; x++) { const to = laneTarget(x, mine); if (to) this.fire(kind, { ...k, x, d: 0 }, to, 17 * m, .9); }
@@ -435,21 +510,23 @@ class Battle {
       if (u.stun > 0) { u.stun -= dt; continue; }
       let sp = s ? (this.wut ? 1.25 : 1) * (D.zeitlupe > 0 ? .5 : 1) : this.mod.tempo;
       if (u.frost > 0) { u.frost -= dt; sp *= .5; }
+      if (this.wetter === 'schnee' && T.dmg) sp *= .85;
       if (u.type === 'trampolin') u.cd -= dt * sp;
       else if (u.type === 'blase') {
         u.cd -= dt * sp;
         if (u.cd <= 0) { u.cd = 7; u.kick = 0; for (const v of [u, ...u.nb]) if (v.hp > 0) v.bub = Math.max(v.bub, 22 * u.mul); this.emit('blasen', { u }); }
       } else if (u.type === 'robo') {
         u.cd -= dt * sp;
-        if (u.cd <= 0) { u.cd = 3; u.kick = 0; for (const v of [u, ...u.nb]) if (this.heal(v, 9 * u.mul)) this.emit('heilt', { u: v }); }
+        if (u.cd <= 0) { u.cd = this.hat(u, 'werkstatt') ? 1.5 : 3; u.kick = 0; for (const v of [u, ...u.nb]) if (this.heal(v, 9 * u.mul)) this.emit('heilt', { u: v }); }
       } else if (T.dmg) {
         if (!s && u.type === 'huhn') sp *= this.mod.huhn;
         let wind = 1; for (const v of u.nb) if (v.type === 'windrad' && v.hp > 0) wind += (s ? .35 : this.mod.wind) * v.mul;
         if (!s && D.turbo > 0) sp *= 1.7;
         u.cd -= dt * sp * wind;
         if (u.cd <= 0) {
-          let dmg = T.dmg * u.mul; for (const v of u.kugeln) if (v.hp > 0) dmg *= 1 + .3 * v.mul; if (!s) dmg *= this.mod.schaden * (u.type === 'kanone' ? this.mod.kanone : 1);
-          const n = u.type === 'bienen' ? 3 : u.type === 'drohne' ? 2 : 1; let shot = 0;
+          let dmg = T.dmg * u.mul; for (const v of u.kugeln) if (v.hp > 0) dmg *= 1 + .3 * v.mul; if (!s) dmg *= this.mod.schaden * (u.type === 'kanone' ? this.mod.kanone : 1); else dmg *= this.hart;
+          if (u.oben) dmg *= HUEGEL; dmg *= this.hat(u, 'dampf') ? 1.6 : this.hat(u, 'brennglas') ? 1.35 : this.hat(u, 'enter') ? 1.25 : 1;
+          const n = u.type === 'bienen' ? 3 + this.hat(u, 'wirbel') : u.type === 'drohne' ? 2 : 1; let shot = 0;
           if (u.type === 'dreier') { const foes = this.alive(1 - s); for (const x of [u.x - 1, u.x, u.x + 1]) if (x >= 0 && x < N) { const to = laneTarget(x, foes); if (to) { this.fire('dreier', { ...u, x }, to, dmg, T.fly); shot = 1; } } }
           else
           for (let i = 0; i < n; i++) { const to = this.aim(u); if (to) { this.fire(u.type, u, to, dmg, T.fly + i * .15, u.mul); shot = 1; } }
@@ -482,5 +559,5 @@ class Battle {
     this.shots = this.shots.filter(s => !s.done);
   }
 }
-globalThis.Regeln = { N, LEVELS, START, KURVE, TYPES, PARTS, STUFEN, upCost, worth, SCHATZ, FLUCH, mods, WELTEN, weltOf, FAEHIG, FSTUFE, KRAFT, KLASSEN, REIHENFOLGE, AB_STUFE, SAMMLUNG, START_DECK, DECK_MAX, DECK_MIN, stufeAus, xpFuer, punkteFuer, enemyFor, budgetFor, goldBis, kernHp, reward, weltkarte, zufallAus, mix, tagHeute, tagesPlan, DUELL, duellTeile, burgKosten, pruefeBurg, burgAlsGegner, near, laneTarget, imFeld, feldMitte, Battle };
+globalThis.Regeln = { KOMBI, kombisIn, WETTER, wetterFuer, inselform, HAERTE, HAERTE_MAX, SCHMUCK, pruefeStil, rng, N, LEVELS, START, KURVE, TYPES, PARTS, STUFEN, upCost, worth, SCHATZ, FLUCH, mods, WELTEN, weltOf, FAEHIG, FSTUFE, KRAFT, KLASSEN, REIHENFOLGE, AB_STUFE, SAMMLUNG, START_DECK, DECK_MAX, DECK_MIN, stufeAus, xpFuer, punkteFuer, enemyFor, budgetFor, goldBis, kernHp, reward, weltkarte, zufallAus, mix, tagHeute, tagesPlan, DUELL, duellTeile, burgKosten, pruefeBurg, burgAlsGegner, near, laneTarget, imFeld, feldMitte, Battle };
 })();

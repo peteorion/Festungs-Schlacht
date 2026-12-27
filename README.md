@@ -31,6 +31,7 @@ Gut zu wissen:
 ## Reise des Tages und Duelle
 
 - **Reise des Tages:** Alle bekommen am selben Tag (deutsche Zeit) dieselbe Karte, dieselben Gegner und dieselben Kartenangebote. Jeder hat einen Versuch.
+- **Sammelbuch, Schmuck, Härtestufen:** Kombinationen, freigeschalteter Schmuck und Härte gehören wie der Spielstand zum Gerät.
 - **Duelle:** Unter „Freunde“ eine Duell-Festung bauen, alle haben dafür 1000 Gold. Freunde greifen sie an, auch wenn du nicht spielst. Jede Fassung einer Festung zählt nur einmal als besiegt.
 
 ## Was auf dem Server liegt

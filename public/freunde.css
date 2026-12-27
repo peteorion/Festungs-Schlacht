@@ -3,7 +3,6 @@
 @font-face{font-family:'Lilita One';font-weight:400;font-display:swap;src:url(schrift/lilita-one-latin-400-normal.woff2) format('woff2')}
 .mein-code{background:#c9f2ff;border:3px solid var(--ink);border-radius:18px;padding:8px 12px 12px;margin:10px 0 14px}
 .mein-code b{display:block;font:400 clamp(24px,7.5vw,34px)/1.2 'Lilita One','Arial Black',sans-serif;user-select:all;-webkit-user-select:all}
-.blatt h3{font:400 21px/1.1 'Lilita One','Arial Black',sans-serif;margin:16px 0 6px;text-align:left}
 .freund{background:#fff;border:3px solid var(--ink);border-radius:16px;padding:8px 10px;margin-bottom:8px;text-align:left;font-size:15px;line-height:1.25}
 .freund.anfrage{background:var(--sun)}
 .freund p{margin:0}.freund p b{font-size:18px}

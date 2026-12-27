@@ -1,7 +1,7 @@
 // Freunde und Bestenliste mit eigenem Server (netlify/functions/api.mjs).
 // Namen für Freunde bleiben auf diesem Gerät, der Server kennt nur Codes und Ergebnisse.
 {
-const { KLASSEN, LEVELS, tagHeute, pruefeBurg } = Regeln;
+const { KLASSEN, LEVELS, HAERTE_MAX, tagHeute, pruefeBurg } = Regeln;
 const KEY = 'festungs-schlacht-freunde', NAME_MAX = 14;
 const STATUS = ['in', 'out', 'ok'];
 let d = { id: '', sk: '', code: '', namen: {}, freunde: [], oben: {}, burg: null, gesehen: {} };
@@ -10,7 +10,7 @@ const merke = () => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catc
 let zuletzt = 0, laeuft = null, fehler = '', offen = null, meldung = '', schlecht = false, sicher = null, tab = 'beste';
 
 const zahl = (x, max) => Math.max(0, Math.min(max, Math.round(Number(x) || 0)));
-const reise = e => ({ k: KLASSEN[e?.k] ? e.k : 'bau', l: zahl(e?.l, LEVELS), p: zahl(e?.p, 1e6) });
+const reise = e => ({ k: KLASSEN[e?.k] ? e.k : 'bau', l: zahl(e?.l, LEVELS), p: zahl(e?.p, 1e6), r: zahl(e?.r, HAERTE_MAX) });
 const duelle = x => ({ n: zahl(x?.n, 1e6), s: zahl(x?.s, 1e6), z: Number(x?.z) || 0 });
 const nameVon = f => d.namen[f.id] || f.code;
 function nenne(id, n) { n = String(n || '').trim().slice(0, NAME_MAX); if (n) d.namen[id] = n; else delete d.namen[id]; merke(); }
@@ -33,7 +33,7 @@ function abgleich(anmelden) {
   return laeuft ||= (async () => {
     zuletzt = Date.now();
     if (!d.code) { const r = await ruf('reg'); if (r.err) { fehler = r.err; return; } d.code = r.code; merke(); }
-    const t = tagHeute(), tag = Profil.tagesLauf(t), alles = { top: meine().map(({ k, l, p, z }) => ({ k, l, p, z })), tag: tag && { t, k: tag.k, l: tag.l, p: tag.p }, burg: d.burg };
+    const t = tagHeute(), tag = Profil.tagesLauf(t), alles = { top: meine().map(({ k, l, p, z, r }) => ({ k, l, p, z, r })), tag: tag && { t, k: tag.k, l: tag.l, p: tag.p, r: tag.r }, burg: d.burg };
     const neu = Object.keys(alles).filter(k => alles[k] && JSON.stringify(alles[k]) !== d.oben[k]), stand = Object.fromEntries(neu.map(k => [k, JSON.stringify(alles[k])]));
     let r = await ruf('stand', Object.fromEntries(neu.map(k => [k, alles[k]])));
     if (r.status === 401) { d.code = ''; const n = await ruf('reg'); if (!n.err) { d.code = n.code; r = await ruf('stand', alles); } } // Speicher auf dem Server wurde geleert
@@ -152,6 +152,7 @@ Profil.tagesliste = t => [...eigeneTage.call(Profil, t), ...freunde('ok').filter
 Profil.ladeListe = async () => { await abgleich(); };
 // Duelle: Festung ablegen und Ergebnis melden. Ohne Netz geht das Ergebnis verloren, die Festung nicht.
 function burg(b) { if (JSON.stringify(b) !== JSON.stringify(d.burg)) { d.burg = b; merke(); setTimeout(async () => { await laeuft; frisch(true); }); } }
+const stil = s => { if (d.burg) burg({ ...d.burg, stil: s }); };
 async function melde(f, sieg) {
   const r = await ruf('duell', { an: f.id, z: f.burg.z, sieg }), da = d.freunde.find(x => x.id === f.id); if (!r.err && da) { da.ich = duelle(r); merke(); if (offen) offen(); }
 }
@@ -162,5 +163,5 @@ Profil.neuerLauf = function (l) { const id = eintragen.call(this, l); setTimeout
 setInterval(() => { if (!document.hidden && (offen || Spiel.phase === 'start') && Date.now() - zuletzt > (offen ? 15e3 : 90e3)) frisch(); }, 5e3);
 addEventListener('online', () => frisch());
 addEventListener('load', () => { frisch(); if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { /* spielt auch ohne */ }); });
-globalThis.Freunde = { anzahl, sheet: freundeSheet, liste, burg, melde };
+globalThis.Freunde = { anzahl, sheet: freundeSheet, liste, burg, melde, stil };
 }

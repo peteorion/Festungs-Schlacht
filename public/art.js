@@ -437,6 +437,47 @@ Object.assign(DING, {
   satellit(c) { c.save(); c.translate(-6, -12); c.rotate(.5); for (const k of [-1, 1]) shape(c, [[k * 11, -8], [k * 29, -8], [k * 29, 8], [k * 11, 8]], '#46b4ff', 3); shape(c, [[-10, -9], [10, -9], [10, 9], [-10, 9]], '#c6cbe0', 3.5); c.restore(); shape(c, [[-6, 4], [4, 0], [20, 28], [4, 30]], '#ff5a7a', 3); },
   notstrom(c) { shape(c, [[-16, -20], [16, -20], [16, 26], [-16, 26]], '#8ee6d3', 4); shape(c, [[-7, -27], [7, -27], [7, -20], [-7, -20]], '#5a5f80', 3); shape(c, [[4, -13], [-9, 6], [0, 6], [-4, 21], [10, 1], [1, 1]], '#ffe14d', 3); },
 });
+Object.assign(DING, {
+  frage(c) { ell(c, 0, 0, 27, 27, '#9673f0', 4); c.font = '400 40px "Lilita One","Arial Black",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 7; c.strokeStyle = INK; c.strokeText('?', 0, 2); c.fillStyle = '#ffe14d'; c.fillText('?', 0, 2); },
+  herzchen(c) { c.beginPath(); c.moveTo(0, 26); c.bezierCurveTo(-46, -6, -24, -36, 0, -14); c.bezierCurveTo(24, -36, 46, -6, 0, 26); c.fillStyle = '#ff4d6a'; c.fill(); c.lineWidth = 4; c.strokeStyle = INK; c.stroke(); ell(c, -13, -9, 5, 6, '#ffc2cc', 0); },
+  brunnen(c) { for (const x of [-20, 20]) tube(c, x, 6, x, -22, 5, '#a8683a'); shape(c, [[-31, -20], [0, -38], [31, -20]], '#ff5d73', 4); shape(c, [[-27, 4], [27, 4], [23, 27], [-23, 27]], '#b1b7d1', 4); ell(c, 0, 4, 27, 9, '#d8dcec', 4); ell(c, 0, 5, 19, 5, '#46b4ff', 3); tube(c, 0, -24, 0, -9, 1.5, '#fff'); },
+});
+// ---------- Inselform, Flaggen, Bewohner ----------
+function loch(c, x, y, himmel) {
+  shape(c, [[x - 48, y], [x, y + 24], [x + 48, y], [x, y - 24]], '#6b3f2a', 4);
+  shape(c, [[x - 38, y + 5], [x, y + 24], [x + 38, y + 5], [x, y - 13]], himmel, 0);
+}
+function huegel(c, x, y, h, look) {
+  const L = LOOK[look];
+  shape(c, [[x - 48, y - h], [x, y + 24 - h], [x, y + 24], [x - 48, y]], L.l, 3.5); shape(c, [[x + 48, y - h], [x, y + 24 - h], [x, y + 24], [x + 48, y]], L.r, 3.5);
+  shape(c, [[x - 48, y - h], [x, y + 24 - h], [x + 48, y - h], [x, y - 24 - h]], L.a, 3.5);
+}
+const FLAGGE = { rot: '#ff4d5e', blau: '#28a9ec', huhn: '#8edb52', stern: '#4b3a7d', schwert: '#ff8a1c', krone: '#a02070', bunt: '#fff' };
+function flagge(c, id, t) { // Mast mit wehendem Tuch, Ursprung = Fuß
+  c.lineJoin = 'round'; tube(c, 0, 0, 0, -104, 6, '#d99a62', '#f0c090'); ell(c, 0, -109, 6, 6, '#ffc928', 3.5);
+  const w = k => Math.sin(t * 4 + k * 3) * 4 * k, oben = [], unten = [];
+  for (let i = 0; i <= 6; i++) { const k = i / 6; oben.push([4 + k * 66, -100 + w(k)]); unten.unshift([4 + k * 66, -56 + w(k)]); }
+  shape(c, [...oben, ...unten], FLAGGE[id], 4);
+  if (id === 'bunt') ['#ff4d5e', '#ffb02e', '#ffe14d', '#5cc452', '#28a9ec', '#9355f2'].forEach((col, i) => { c.lineCap = 'butt'; c.strokeStyle = col; c.lineWidth = 7; c.beginPath(); for (let j = 0; j <= 6; j++) { const k = j / 6, p = [6 + k * 62, -95.500 + i * 7 + w(k)]; j ? c.lineTo(...p) : c.moveTo(...p); } c.stroke(); });
+  c.save(); c.translate(37, -78 + w(.5));
+  if (id === 'huhn') { c.scale(.62, .62); c.translate(0, 9); chicken(c, 0, 0, 1, { dir: 1 }); }
+  if (id === 'stern') star(c, 0, 0, 16, '#ffe14d', 3);
+  if (id === 'krone') shape(c, [[-17, 12], [-20, -10], [-8, -1], [0, -14], [8, -1], [20, -10], [17, 12]], '#ffc928', 3.5);
+  if (id === 'schwert') for (const s of [-1, 1]) { tube(c, -13 * s, 13, 13 * s, -13, 3.500, '#fff'); tube(c, -13 * s - 4, 6, -13 * s + 7 * s + 4, 14, 2, '#ffc928'); }
+  c.restore();
+}
+const HEMD = ['#ff8a1c', '#28a9ec', '#ff5fb0', '#8edb52'];
+function mensch(c, o) { // kleine Bewohner, Ursprung = Füße
+  const hopp = o.jubel ? Math.abs(Math.sin(o.t * 9 + o.nr)) * 16 : o.laeuft ? Math.abs(Math.sin(o.t * (o.eilig ? 16 : 9) + o.nr)) * 4 : 0;
+  c.lineJoin = 'round'; c.globalAlpha = .22; ell(c, 0, 1, 11, 5, INK, 0); c.globalAlpha = 1; c.translate(0, -hopp);
+  const s = Math.sin(o.t * 12 + o.nr) * (o.laeuft ? 4 : 0); for (const k of [-1, 1]) tube(c, k * 4, -5, k * 4 + s * k, 0, 3, '#5a5f80');
+  if (o.jubel) for (const k of [-1, 1]) tube(c, k * 7, -13, k * 14, -25, 3, '#ffd9b0');
+  else if (o.hammer) { const w = Math.sin(o.t * 14 + o.nr); tube(c, 7, -12, 15, -16 - w * 6, 3, '#ffd9b0'); tube(c, 15, -16 - w * 6, 17, -26 - w * 6, 2.500, '#a8683a'); shape(c, [[11, -31 - w * 6], [23, -31 - w * 6], [23, -24 - w * 6], [11, -24 - w * 6]], '#c6cbe0', 2.500); }
+  shape(c, [[-8, -4], [-7, -17], [7, -17], [8, -4]], o.feind ? '#9355f2' : HEMD[o.nr % 4], 2.800);
+  ell(c, 0, -23, 9, 8.500, '#ffd9b0', 2.800); ell(c, -3, -23, 1.500, 2, INK, 0); ell(c, 3, -23, 1.500, 2, INK, 0);
+  c.beginPath(); c.arc(0, -25, 9, Math.PI, 0); c.closePath(); c.fillStyle = o.feind ? '#ff5fb0' : '#ffc928'; c.fill(); c.lineWidth = 2.800; c.strokeStyle = INK; c.stroke();
+}
+const frage = (c, t) => { c.save(); c.translate(0, Math.sin(t * 2.500) * 4); DING.frage(c); c.restore(); };
 const FLUCHFARBE = '#8a5cd6';
 function ding(c, id) {
   c.lineJoin = c.lineCap = 'round'; if (DING[id]) return DING[id](c);
@@ -453,9 +494,13 @@ HIMMEL.schiff = HIMMEL.wiese;
 function icon(c, id) { // für Karten, Schätze und Listen; Zeichenfläche ist auf Feldmaß skaliert
   if (HUT[id.slice(2)] || id === 'k:schiff') { c.save(); c.translate(0, 8); c.scale(.92, .92); part(c, 'kern', { blink: false, hut: id.slice(2) }); c.restore(); return; }
   if (DRAW[id]) return part(c, id, { blink: false });
+  if (id === 'figur:drache') { c.save(); c.translate(0, -22); c.scale(.25, .25); figur(c, 'drache', 0); c.restore(); return; }
+  if (id.startsWith('schmuck:')) {
+    const [a, w] = id.slice(8).split('/'); c.save(); if (a === 'flagge') { c.translate(-30, 12); c.scale(.85, .85); flagge(c, w, .3); } else { c.translate(0, -42); c.scale(.165, .165); island(c, w, 0); } c.restore(); return;
+  }
   if (id === 'truhe' || id === 'truheOffen') { c.save(); c.translate(0, 6); c.scale(.8, .8); truhe(c, { offen: id !== 'truhe' }); c.restore(); return; }
   c.save(); c.translate(0, -36); c.scale(1.4, 1.4); ding(c, id); c.restore();
 }
 const figur = (c, id, t) => { c.lineJoin = 'round'; FIGUR[id](c, t); };
-globalThis.Kunst = { figur, INK, iso, shape, ell, tube, part, shot, island, flame, bubble, eyes, truhe, icon, HIMMEL, LOOK };
+globalThis.Kunst = { loch, huegel, flagge, mensch, frage, figur, INK, iso, shape, ell, tube, part, shot, island, flame, bubble, eyes, truhe, icon, HIMMEL, LOOK };
 })();

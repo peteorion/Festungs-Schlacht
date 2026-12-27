@@ -78,6 +78,13 @@ test('Reise des Tages: nur aktuelle Tage, der Rest der Auslage bleibt', async ()
   const [f] = (await b.ruf('stand')).freunde;
   assert.deepEqual(f.tag, { t: tagHeute(), k: 'pirat', l: 5, p: 700 }); assert.equal(f.top[0].p, 500);
 });
+test('Härte hebt die Punktgrenze, Schmuck ist keine neue Fassung', async () => {
+  const [a, b] = await paar();
+  await a.ruf('stand', { top: [{ ...reise(1e6, 30), r: 3 }, reise(1e6, 30)], burg: burg() });
+  const f = (await b.ruf('stand')).freunde[0]; assert.equal(f.top[0].r, 3); assert.ok(Math.abs(f.top[0].p / f.top[1].p - 1.3) < .01);
+  await a.ruf('stand', { burg: { ...burg(), stil: { insel: 'eis', flagge: '<b>' } } });
+  const g = (await b.ruf('stand')).freunde[0].burg; assert.equal(g.z, f.burg.z); assert.deepEqual(g.stil, { insel: 'eis', flagge: 'rot' });
+});
 test('Duelle: Regeln werden geprüft, jede Fassung zählt einmal', async () => {
   const [a, b] = await paar(), c = await kind();
   assert.equal((await b.ruf('stand', { burg: { k: 'bau', parts: Array.from({ length: 49 }, (_, i) => ({ type: i ? 'huhn' : 'kern', x: i % 7, d: Math.floor(i / 7), st: 1 })) } })).status, 400, 'zu teuer');
