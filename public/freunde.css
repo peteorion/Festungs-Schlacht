@@ -1,0 +1,21 @@
+@font-face{font-family:'Baloo 2';font-weight:600;font-display:swap;src:url(schrift/baloo-2-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Baloo 2';font-weight:800;font-display:swap;src:url(schrift/baloo-2-latin-800-normal.woff2) format('woff2')}
+@font-face{font-family:'Lilita One';font-weight:400;font-display:swap;src:url(schrift/lilita-one-latin-400-normal.woff2) format('woff2')}
+.mein-code{background:#c9f2ff;border:3px solid var(--ink);border-radius:18px;padding:8px 12px 12px;margin:10px 0 14px}
+.mein-code b{display:block;font:400 clamp(24px,7.5vw,34px)/1.2 'Lilita One','Arial Black',sans-serif;user-select:all;-webkit-user-select:all}
+.blatt h3{font:400 21px/1.1 'Lilita One','Arial Black',sans-serif;margin:16px 0 6px;text-align:left}
+.freund{background:#fff;border:3px solid var(--ink);border-radius:16px;padding:8px 10px;margin-bottom:8px;text-align:left;font-size:15px;line-height:1.25}
+.freund.anfrage{background:var(--sun)}
+.freund p{margin:0}.freund p b{font-size:18px}
+.freund canvas{width:60px;height:55px;flex:none}
+.freund .kopf{display:flex;align-items:center;gap:8px}.freund .kopf p{flex:1;overflow-wrap:anywhere}
+.freund .reihe{justify-content:flex-start;margin-top:8px;gap:8px}
+.freund button,.neu-freund button{font-size:15px}
+.freund input,.neu-freund input{width:100%;margin:2px 0 6px;min-height:46px}
+.neu-freund{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;text-align:left}.neu-freund button{grid-column:1/-1;font-size:19px}
+.fmeldung{min-height:22px;font-size:15px}.fmeldung.schlecht{color:#b3123a}
+.wahl2{display:flex;gap:8px;margin-top:10px}.wahl2 button{flex:1;font-size:15px}
+.privat{text-align:left;font-size:14px;margin:14px 0}.privat summary{min-height:44px;display:flex;align-items:center;cursor:pointer;text-decoration:underline}
+.breit{width:100%;font-size:17px;background:#c9f2ff}.duellzeile{margin-top:6px!important}.duellzeile .marke{margin-left:0}
+.freund [data-a=duell]{background:var(--sun)}
+@media(max-width:420px){.neu-freund{grid-template-columns:1fr}}

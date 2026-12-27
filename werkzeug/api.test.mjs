@@ -1,0 +1,96 @@
+// Prüft den Freunde-Server gegen einen lokalen Blobs-Speicher: npm test
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { BlobsServer } from '@netlify/blobs/server';
+
+const dir = mkdtempSync(join(tmpdir(), 'festung-')), server = new BlobsServer({ directory: dir, token: 'test' });
+const { port } = await server.start(), url = `http://localhost:${port}`;
+process.env.NETLIFY_BLOBS_CONTEXT = Buffer.from(JSON.stringify({ edgeURL: url, uncachedEdgeURL: url, token: 'test', siteID: 'test' })).toString('base64');
+const { default: api } = await import('../netlify/functions/api.mjs');
+after(async () => { await server.stop(); rmSync(dir, { recursive: true, force: true }); });
+
+const roh = async body => { const r = await api(new Request('http://x/api', { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }), {}); return { status: r.status, ...(await r.json()) }; };
+async function kind() {
+  const id = randomBytes(16).toString('hex'), sk = randomBytes(32).toString('hex'), ruf = (a, m) => roh({ a, id, sk, ...m });
+  return { id, sk, ruf, code: (await ruf('reg')).code };
+}
+const reise = (p, l = 10, k = 'bau') => ({ k, l, p, z: 1 });
+
+test('Anmelden: fester Code, falscher Schlüssel abgewiesen', async () => {
+  const a = await kind();
+  assert.match(a.code, /^[A-Z]+-[A-Z]+-\d\d$/);
+  assert.equal((await a.ruf('reg')).code, a.code);
+  assert.equal((await roh({ a: 'stand', id: a.id, sk: 'f'.repeat(64) })).status, 401);
+  assert.equal((await roh('kaputt')).status, 400);
+  assert.equal((await roh('null')).status, 400);
+});
+test('Ergebnisse sieht man erst nach dem Annehmen', async () => {
+  const a = await kind(), b = await kind();
+  await a.ruf('stand', { top: [reise(500)] }); await b.ruf('stand', { top: [reise(900, 12, 'pirat')] });
+  assert.equal((await a.ruf('req', { code: b.code.toLowerCase() })).st, 'out');
+  let s = await a.ruf('stand'); assert.equal(s.freunde[0].st, 'out'); assert.equal(s.freunde[0].top, undefined);
+  assert.equal((await a.ruf('acc', { an: b.id })).status, 400, 'eigene Anfrage nicht selbst annehmen');
+  s = await b.ruf('stand'); assert.equal(s.freunde[0].st, 'in'); assert.equal(s.freunde[0].top, undefined);
+  assert.equal((await b.ruf('acc', { an: a.id })).st, 'ok');
+  assert.equal((await a.ruf('stand')).freunde[0].burg, null);
+  assert.deepEqual((await a.ruf('stand')).freunde[0].top, [reise(900, 12, 'pirat')]);
+  assert.equal((await b.ruf('stand')).freunde[0].top[0].p, 500);
+  await b.ruf('rm', { an: a.id });
+  assert.deepEqual((await a.ruf('stand')).freunde, []); assert.deepEqual((await b.ruf('stand')).freunde, []);
+});
+test('Gegenseitige Anfrage macht sofort Freunde', async () => {
+  const a = await kind(), b = await kind();
+  await a.ruf('req', { code: b.code }); assert.equal((await b.ruf('req', { code: a.code })).st, 'ok');
+});
+test('Blockierte kommen nicht mehr durch, Entblocken über den Code', async () => {
+  const a = await kind(), b = await kind();
+  await a.ruf('req', { code: b.code }); await b.ruf('blk', { an: a.id });
+  assert.equal((await a.ruf('req', { code: b.code })).st, 'out');
+  assert.deepEqual((await b.ruf('stand')).freunde, []);
+  assert.equal((await b.ruf('req', { code: a.code })).st, 'ok');
+});
+test('Fremde Felder, Namen und unmögliche Punkte werden nicht gespeichert', async () => {
+  const a = await kind(), b = await kind();
+  await a.ruf('req', { code: b.code }); await b.ruf('acc', { an: a.id });
+  await a.ruf('stand', { top: [{ ...reise(1e9, 99, '<b>'), n: 'Geheim' }, null, 5, ...Array(30).fill(reise(100))] });
+  const [f] = (await b.ruf('stand')).freunde;
+  assert.ok(f.top.length <= 10); assert.deepEqual(Object.keys(f.top[0]).sort(), ['k', 'l', 'p', 'z']);
+  assert.equal(f.top[0].l, 30); assert.equal(f.top[0].k, 'bau'); assert.ok(f.top[0].p < 25000);
+});
+test('Falsche Codes und zu viele Versuche', async () => {
+  const a = await kind();
+  assert.match((await a.ruf('req', { code: a.code })).err, /eigener/);
+  assert.match((await a.ruf('req', { code: 'quatsch' })).err, /Freundescode/);
+  let r; for (let i = 0; i < 31; i++) r = await a.ruf('req', { code: 'ROT-WAL-1' });
+  assert.equal(r.status, 429);
+});
+
+const { tagHeute } = globalThis.Regeln, burg = (x = 3) => ({ k: 'bau', parts: [{ type: 'kern', x, d: 4, st: 1 }, { type: 'kanone', x: 1, d: 1, st: 2 }] });
+async function paar() { const a = await kind(), b = await kind(); await a.ruf('req', { code: b.code }); await b.ruf('acc', { an: a.id }); return [a, b]; }
+test('Reise des Tages: nur aktuelle Tage, der Rest der Auslage bleibt', async () => {
+  const [a, b] = await paar();
+  await a.ruf('stand', { top: [reise(500)] }); await a.ruf('stand', { tag: { t: tagHeute(), k: 'pirat', l: 5, p: 700 } });
+  await a.ruf('stand', { tag: { t: '2020-01-01', k: 'pirat', l: 5, p: 900 } });
+  const [f] = (await b.ruf('stand')).freunde;
+  assert.deepEqual(f.tag, { t: tagHeute(), k: 'pirat', l: 5, p: 700 }); assert.equal(f.top[0].p, 500);
+});
+test('Duelle: Regeln werden geprüft, jede Fassung zählt einmal', async () => {
+  const [a, b] = await paar(), c = await kind();
+  assert.equal((await b.ruf('stand', { burg: { k: 'bau', parts: Array.from({ length: 49 }, (_, i) => ({ type: i ? 'huhn' : 'kern', x: i % 7, d: Math.floor(i / 7), st: 1 })) } })).status, 400, 'zu teuer');
+  assert.equal((await b.ruf('stand', { burg: { k: '__proto__', parts: burg().parts } })).status, 400);
+  assert.equal((await a.ruf('duell', { an: b.id, sieg: true, z: 1 })).status, 400, 'noch keine Festung');
+  await b.ruf('stand', { burg: burg() });
+  let z = (await a.ruf('stand')).freunde[0].burg.z; await b.ruf('stand', { burg: burg() });
+  assert.equal((await a.ruf('stand')).freunde[0].burg.z, z, 'unverändert bleibt dieselbe Fassung');
+  assert.equal((await a.ruf('duell', { an: b.id, sieg: false, z })).s, 0);
+  assert.equal((await a.ruf('duell', { an: b.id, sieg: true, z })).s, 1);
+  assert.deepEqual(await a.ruf('duell', { an: b.id, sieg: true, z }), { status: 200, n: 3, s: 1, z });
+  await b.ruf('stand', { burg: burg(2) }); z = (await a.ruf('stand')).freunde[0].burg.z;
+  assert.equal((await a.ruf('duell', { an: b.id, sieg: true, z })).s, 2);
+  assert.deepEqual([(await b.ruf('stand')).freunde[0].er.n, (await b.ruf('stand')).freunde[0].er.s], [4, 2]);
+  assert.equal((await c.ruf('duell', { an: b.id, sieg: true, z })).status, 400, 'nur Freunde');
+});

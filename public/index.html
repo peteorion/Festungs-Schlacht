@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Festungs-Schlacht</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Baue deine Festung auf einer fliegenden Insel und besiege den Drachen in Level 30!">
+<meta name="theme-color" content="#46b9ee">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{color-scheme:light;--ink:#2a1a4a;--sun:#ffc928;--hot:#ff4d6a;--paper:#fff8e6;--sky:#46b9ee}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--sky);color:var(--ink);font:600 16px/1.35 'Baloo 2','Comic Sans MS',system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+[hidden]{display:none!important}
+#welt{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#app{position:fixed;inset:0;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr);pointer-events:none}
+#app>*{pointer-events:auto}#buehne{pointer-events:none;position:relative}#zielhilfe{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);box-sizing:border-box;margin:0;padding:6px 14px;background:var(--paper);border:3px solid var(--ink);border-radius:14px;font-weight:700;font-size:16px;line-height:1.2;text-align:center;text-wrap:balance}
+button{font:inherit;color:inherit;border:3px solid var(--ink);border-radius:16px;background:#fff;min-height:44px;padding:6px 14px;cursor:pointer;box-shadow:0 4px 0 var(--ink);transition:transform .06s}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+button:focus-visible{outline:4px solid #fff;outline-offset:1px}
+button:disabled{opacity:.45;cursor:default}
+.gross{font:400 22px/1 'Lilita One','Arial Black',sans-serif;background:var(--sun);min-height:54px;padding:10px 22px}
+h1,h2,b.zahl{font-family:'Lilita One','Arial Black',sans-serif;font-weight:400;line-height:1.05;margin:0}
+header{display:flex;align-items:center;gap:8px;padding:8px 10px}
+header>div{background:var(--paper);border:3px solid var(--ink);border-radius:14px;padding:2px 10px;height:44px;display:flex;align-items:center;gap:6px}
+#titel{flex:1;flex-direction:column;align-items:flex-start;justify-content:center;gap:0;line-height:1.1;white-space:nowrap;overflow:hidden}
+#titel span{font-size:13px}#titel b{font:400 17px/1.1 'Lilita One','Arial Black',sans-serif;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+header svg{width:20px;height:20px;display:block}#gold{font:400 20px 'Lilita One','Arial Black',sans-serif}
+#ton{padding:0;width:44px;height:44px;border-radius:14px;box-shadow:none;display:grid;place-items:center;flex:none}#ton svg{width:24px;height:24px}
+#leben{gap:2px}
+#balken{position:absolute;left:10px;right:10px;top:60px;display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;pointer-events:none!important}
+.bar{height:24px;border:3px solid var(--ink);border-radius:12px;background:#fff;overflow:hidden;position:relative}
+.bar i{display:block;height:100%;background:#28bdf0;transform-origin:left;width:100%}.bar.f i{background:#ff5fb0;transform-origin:right}
+.bar span{position:absolute;inset:0;text-align:center;font-size:13px;line-height:18px}
+#uhr{font:400 18px 'Lilita One','Arial Black',sans-serif;background:var(--paper);border:3px solid var(--ink);border-radius:12px;padding:1px 9px}
+footer{background:var(--paper);border-top:4px solid var(--ink);padding:9px 10px calc(10px + env(safe-area-inset-bottom,0px))}
+footer>div{max-width:760px;margin:0 auto}@media(min-width:900px){footer>#bau{max-width:1190px}}
+#info{min-height:46px;display:flex;align-items:center;gap:10px;font-size:15px;line-height:1.25;margin-bottom:7px}
+#info p{margin:0;flex:1}#info button{flex:none;font-size:15px;padding:4px 12px}
+#laden{display:flex;gap:8px;overflow-x:auto;padding:0 2px 7px;scrollbar-width:none;touch-action:pan-x}
+#laden::-webkit-scrollbar{display:none}
+#laden button{flex:0 0 82px;padding:2px 2px 4px;display:flex;flex-direction:column;align-items:center;position:relative;background:#fff}
+#laden canvas{width:66px;height:60px}
+#laden .an{background:var(--sun);transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+#laden .teuer{opacity:.5}
+#laden b{font:400 16px/1.1 'Lilita One','Arial Black',sans-serif}
+#laden .plus{position:absolute;top:3px;left:5px;font-size:13px;line-height:1.2;background:var(--hot);color:#fff;border-radius:8px;padding:0 5px}
+#werk{display:flex;gap:8px;height:104px;padding:4px 0 12px}#werk button{flex:1 1 0;padding:4px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}#werk .gross{flex-grow:1.7;font-size:19px;gap:4px}#werk small{font:600 14px/1.15 'Baloo 2',sans-serif}
+#kinfo{min-height:84px;font-size:15px;line-height:1.3;display:flex;align-items:center}#kinfo p{margin:0 0 6px}.los2{display:flex;gap:8px}.los2 .gross{flex:1}
+.liste{display:grid;gap:8px;margin:10px 0 14px;text-align:left}.liste>div{display:flex;align-items:center;gap:8px;background:#fff;border:3px solid var(--ink);border-radius:16px;padding:4px 10px 4px 4px;font-size:15px;line-height:1.25}.liste .fluch{background:#e9dcff}.liste canvas{width:72px;height:65px;flex:none}.liste p{margin:0}
+.gross-bild{width:176px;height:160px}
+#los{display:flex;gap:8px}#los .gross{flex:1}
+#plan{background:#c9f2ff;flex:0 0 40%;line-height:1.1}#plan[aria-pressed=true]{background:#fff}
+#kampf{display:flex;gap:10px;align-items:stretch}
+#kampf .fk{flex:1;min-height:66px;padding:2px 8px 2px 2px;font-size:17px;line-height:1.05;display:flex;align-items:center;justify-content:center;gap:2px;color:#fff;-webkit-text-stroke:3px var(--ink);paint-order:stroke fill}#kampf .fk{position:relative}#kampf .fk em{position:absolute;top:-9px;left:-5px;font-style:normal;font-size:15px;line-height:1.3;background:var(--sun);color:var(--ink);-webkit-text-stroke:0;border:3px solid var(--ink);border-radius:12px;padding:0 6px}#kampf .fk.zielt{background:#7a6a9a!important}#off{background:var(--hot)}#def{background:#28a9ec}#kampf .fk canvas{width:56px;height:51px;flex:none}#kampf .fk:disabled{background:#b9b0c9}#kampf .fk span{overflow-wrap:anywhere;hyphens:auto}
+.chip{flex:1;border:3px solid var(--ink);border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:15px;line-height:1.1;background:#f3ecff}.chip b{font:400 28px/1 'Lilita One',sans-serif}.chip.s2{background:#4fb4ff}.chip.s3{background:#ffc21a}
+#info.plan{min-height:58px}
+.karte-plus{background:var(--hot);color:#fff;border-radius:8px;padding:0 6px;white-space:nowrap}
+.xp{position:relative;height:30px;border:3px solid var(--ink);border-radius:15px;background:#fff;overflow:hidden;margin:4px 0 14px}.xp i{display:block;height:100%;background:#8edb52}.xp span{position:absolute;inset:0;font-size:14px;line-height:24px}
+.gross-zahl{font-size:30px}
+.blatt label{display:block;font-size:15px}.blatt input{font:600 18px 'Baloo 2',sans-serif;color:var(--ink);background:#fff;border:3px solid var(--ink);border-radius:14px;min-height:46px;width:min(100%,280px);text-align:center;margin:4px 0 14px;user-select:text;-webkit-user-select:text}
+.klassen{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}.klassen button,.deck>*{padding:2px 2px 6px;display:flex;flex-direction:column;align-items:center;font-size:13px;line-height:1.1}.klassen canvas,.deck canvas{width:66px;height:60px;max-width:100%}.klassen b,.deck b{font:400 14px/1.05 'Lilita One',sans-serif;overflow-wrap:anywhere}
+.an{background:var(--sun)!important}.zu canvas{filter:grayscale(1) brightness(.55);opacity:.55}.zu{background:#e4ddec!important}
+.deck{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-bottom:14px}.deck small{font-size:13px;margin-top:auto}.deck .fest{border:3px dashed var(--ink);border-radius:16px;background:#c9f2ff}.dinfo{min-height:42px;font-size:15px;line-height:1.3}
+.liste.klein canvas{width:54px;height:49px}.liste.klein>div{font-size:14px;line-height:1.2;padding:1px 8px 1px 2px}.liste .neu,.best .neu{background:var(--sun)}
+.best li.ich{background:#c9f2ff}.best li.neu{background:var(--sun)}.menue{margin-top:12px}.marke{display:inline-block;min-width:24px;margin-left:6px;padding:0 6px;border-radius:12px;background:var(--hot);color:#fff}.tagdeck{grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px}.tagdeck b{font-size:12px}.tagdeck canvas{width:52px;height:47px}
+.wahl{margin:4px 0 10px}.wahl button{display:flex;align-items:center;gap:8px;text-align:left;padding:2px 10px 2px 2px;font-size:14px;line-height:1.25}.wahl canvas{width:60px;height:55px}.wahl em{font-style:normal;background:#c9f2ff;border-radius:8px;padding:0 6px}.wahl em.neu{background:var(--sun)}
+.best{list-style:none;padding:0;margin:12px 0;display:grid;gap:6px}.best li{display:flex;align-items:center;gap:6px;background:#fff;border:3px solid var(--ink);border-radius:14px;padding:2px 12px;text-align:left;font-size:14px;line-height:1.2}.best canvas{width:48px;height:44px;flex:none}.best span{flex:1}.best .zahl{font-size:20px}
+#tempo{flex:0 0 64px;font:400 22px 'Lilita One','Arial Black',sans-serif}
+#decke{position:fixed;inset:0;display:grid;place-items:center;padding:14px;overflow:auto;background:rgba(42,26,74,.5)}
+#decke.start{background:none;place-items:end center;padding-bottom:max(24px,5vh)}
+.blatt{width:min(100%,560px);background:var(--paper);border:4px solid var(--ink);border-radius:26px;padding:18px;text-align:center;box-shadow:0 7px 0 var(--ink);animation:rein .3s cubic-bezier(.3,1.5,.6,1)}
+.blatt h2{font-size:clamp(28px,8vw,38px)}.blatt p{margin:7px 0 12px}
+.start .blatt{padding:14px 18px 18px}
+.karten{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:4px}
+.karten.n4{grid-template-columns:repeat(4,minmax(0,1fr))}.karten.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:560px){.karten.n4{grid-template-columns:repeat(2,minmax(0,1fr))}.n4 canvas{height:60px!important;width:66px!important}}
+.karten button{padding:4px 4px 8px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px;line-height:1.2;height:100%}
+.karten canvas{width:88px;height:80px;max-width:100%}
+.karten b{font:400 15px/1.05 'Lilita One','Arial Black',sans-serif;hyphens:auto;overflow-wrap:anywhere}
+.karten em{font-style:normal;background:#c9f2ff;border-radius:8px;padding:1px 7px}
+.karten em.neu{background:var(--sun)}
+.reihe{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#logo{position:fixed;left:0;right:0;top:max(16px,4vh);text-align:center;pointer-events:none;font:400 clamp(44px,13vw,84px)/.88 'Lilita One','Arial Black',sans-serif;color:var(--sun);-webkit-text-stroke:.16em var(--ink);paint-order:stroke fill;filter:none}
+@keyframes rein{from{transform:translateY(40px) scale(.92);opacity:0}}
+.still .blatt{animation:none}.klassen b{font-size:13px!important}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(orientation:landscape) and (max-height:560px){
+ #app{grid-template:auto minmax(0,1fr)/minmax(0,1fr) 270px}header{grid-column:1}#buehne{grid-column:1;grid-row:2}
+ footer{grid-column:2;grid-row:1/3;border-top:0;border-left:4px solid var(--ink);display:flex;flex-direction:column;overflow:hidden}
+ footer>div{width:100%}#bau{display:flex;flex-direction:column;flex:1;min-height:0}#los{flex:none}#info{font-size:14px}
+ #laden{flex-wrap:wrap;overflow-y:auto;flex:1;min-height:0;align-content:flex-start;touch-action:pan-y}#laden button{flex-basis:76px}
+ #karte{display:flex;flex-direction:column;flex:1;justify-content:space-between}.los2{flex-direction:column}#werk{flex-direction:column;height:auto;flex:1}#werk button{flex:0 1 auto;min-height:48px}.gross-bild{width:110px;height:100px}.liste{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+ #balken{right:280px}#kampf{flex-direction:column;height:100%;justify-content:center}#kampf .fk,#tempo{flex:none}#werk .chip{flex:0 1 auto;min-height:44px;flex-direction:row;gap:8px}.liste.klein{grid-template-columns:1fr 1fr}
+ #plan{flex-basis:46%;padding:4px;font-size:15px}#los .gross{padding:6px;font-size:19px}
+ #logo{font-size:52px}.blatt h2{font-size:26px}.blatt{padding:12px}
+}
+</style>
+<link rel="stylesheet" href="freunde.css">
+</head>
+<body>
+<canvas id="welt" aria-label="Spielfeld mit zwei fliegenden Inseln"></canvas>
+<div id="app" hidden>
+  <header>
+    <div id="titel"><span id="stufe"></span><b id="gegner"></b></div>
+    <div id="leben" role="img" aria-label="Leben"></div>
+    <div><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffc928" stroke="#2a1a4a" stroke-width="3"/><path d="M12 7v10" stroke="#2a1a4a" stroke-width="3" stroke-linecap="round"/></svg><span id="gold" aria-label="Gold"></span></div>
+    <button id="ton" aria-label="Ton an oder aus"></button>
+  </header>
+  <div id="buehne"><p id="zielhilfe" aria-live="polite" hidden></p></div>
+  <div id="balken" hidden>
+    <div class="bar"><i id="hp0"></i><span>Du</span></div><b id="uhr">0</b><div class="bar f"><i id="hp1"></i><span>Gegner</span></div>
+  </div>
+  <footer>
+    <div id="bau">
+      <div id="info" aria-live="polite"></div>
+      <div id="laden"></div><div id="werk" hidden></div>
+      <div id="los"><button id="plan" aria-pressed="false">Stufen zeigen</button><button id="raus" hidden>Fertig</button><button id="start" class="gross">Kampf!</button></div>
+    </div>
+    <div id="karte" hidden><div id="kinfo" aria-live="polite"></div><div class="los2"><button id="beutel">Ausrüstung</button><button id="los2" class="gross">Hinfliegen!</button></div></div>
+    <div id="kampf" hidden><button id="off" class="gross fk"></button><button id="def" class="gross fk"></button><button id="tempo" aria-label="Geschwindigkeit">1×</button></div>
+  </footer>
+</div>
+<div id="logo" aria-hidden="true">Festungs-<br>Schlacht</div>
+<div id="decke" class="start"></div>
+<script src="sim.js"></script>
+<script src="art.js"></script>
+<script src="profil.js"></script>
+<script src="freunde.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

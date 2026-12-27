@@ -1,0 +1,14 @@
+{
+  "name": "festungs-schlacht",
+  "private": true,
+  "type": "module",
+  "description": "Festungs-Schlacht mit Freunde-Server für Netlify",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "start": "npx netlify-cli dev",
+    "test": "node --test werkzeug/api.test.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.15"
+  }
+}

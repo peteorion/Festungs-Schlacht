@@ -1,0 +1,712 @@
+// Ablauf, Bedienung und Darstellung. Regeln: sim.js, Zeichnungen: art.js
+{
+const { N, LEVELS, START, TYPES, PARTS, STUFEN, upCost, worth, SCHATZ, FLUCH, mods, WELTEN, weltOf, FAEHIG, FSTUFE, KLASSEN, REIHENFOLGE, AB_STUFE, START_DECK, DECK_MAX, DECK_MIN, stufeAus, xpFuer, punkteFuer, enemyFor, reward, weltkarte, zufallAus, mix, tagHeute, tagesPlan, DUELL, duellTeile, burgKosten, pruefeBurg, burgAlsGegner, near, laneTarget, imFeld, feldMitte, Battle } = Regeln;
+const { INK, iso, shape, ell } = Kunst;
+const $ = id => document.getElementById(id);
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const KEY = 'festungs-schlacht';
+const load = k => { try { return JSON.parse(localStorage.getItem(KEY + k)); } catch { return null; } };
+const store = (k, v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch { /* ohne Speicher spielbar */ } };
+
+// ---------- Zustand ----------
+let run = load('-reise'), ton = load('-ton') !== false;
+let phase = 'start', foe = enemyFor(5, 'boss'), battle = null, speed = 1;
+let pick = null;   // Bauteil aus dem Laden
+let sel = null;    // angetipptes Bauteil auf einer Insel
+let zuletzt = null; // zuletzt gesetztes Bauteil, für die Ziellinie
+let ziel = null;   // auf der Weltkarte ausgewählte Spalte
+let drag = null, hint = null;
+let zielt = null;  // Fähigkeit, die gerade gezielt wird: { q, bahn, side, x, d, fest }
+let plan = false;  // Stufen-Ansicht beim Bauen
+const DEMO = [['kern', 3, 5], ['holz', 0, 0], ['stein', 1, 0], ['stein', 2, 0], ['stein', 4, 0], ['holz', 5, 0], ['holz', 6, 0], ['kanone', 1, 1], ['schnee', 5, 1], ['huhn', 4, 3], ['chili', 3, 1], ['windrad', 2, 2], ['bienen', 1, 4], ['robo', 4, 5], ['torte', 6, 3]].map(([type, x, d]) => ({ type, x, d }));
+
+// pos = zuletzt besuchte Station der Karte, ort = Station, an der gerade gekämpft wird
+function neueReise(k = Profil.klasse) {
+  const K = KLASSEN[k];
+  return { v: 3, klasse: k, level: 1, leben: 3, gold: START + (k === 'pirat' ? 40 : 0), xp: 0, punkte: 0, faeh: { off: { id: K.off, st: 1 }, def: { id: K.def, st: 1 } }, deck: [...K.start, ...K.fest, ...Profil.deck(k)],
+    types: [...K.start], star: {}, gratis: {}, parts: [{ type: 'kern', x: 3, d: 4 }], wahl: null, schatz: [], fluch: [], karte: weltkarte(), pos: null, ort: null, weg: [] };
+}
+const ort = r => r.duell ? '-duell' : r.tag ? '-tag' : '-reise';
+const save = () => store(ort(run), run);
+// Bei der Reise des Tages würfeln alle Geräte dasselbe
+const zufall = name => run.tag ? zufallAus(`${run.tag}/${run.level}/${name}`) : Math.random;
+function tagesReise(tag) {
+  const { klasse, deck } = tagesPlan(tag), K = KLASSEN[klasse], r = neueReise(klasse);
+  return { ...r, tag, deck: [...K.start, ...K.fest, ...deck], karte: weltkarte(zufallAus(`${tag}/karte/1`)) };
+}
+let gegner = null; // Freund, dessen Festung im Duell angegriffen wird
+const duellReise = k => ({ ...neueReise(k), duell: 1, level: DUELL.level, gold: DUELL.gold, types: duellTypen(k), faeh: { off: { id: KLASSEN[k].off, st: DUELL.faeh }, def: { id: KLASSEN[k].def, st: DUELL.faeh } }, karte: null });
+const duellTypen = k => duellTeile(k).filter(t => TYPES[t].klasse || Profil.hat(t));
+function altesSpiel(o) { // Reisen aus der ersten Version (5 mal 5 Felder, ohne Karte) weiterführen
+  if (!o?.parts) return null;
+  o.parts.forEach(p => delete p.pop);
+  if (o.v === 3) return o;
+  let xp = 0, punkte = 0; for (let l = 1; l < o.level; l++) { const a = l % 5 ? 'normal' : 'boss'; xp += xpFuer(l, a); punkte += punkteFuer(l, a); }
+  const n = { ...neueReise('bau'), ...o, v: 3, klasse: 'bau', xp, punkte }; n.deck = ['holz', 'kanone', 'chili', ...START_DECK, 'bienen', 'schnee', 'torte', 'robo'];
+  if (o.v === 2) return n; // Fassung 2 kannte Karte und große Inseln schon
+  n.level = Math.min(LEVELS, n.level); n.parts.forEach(p => { p.x += 1; });
+  const row = (n.level - 1) % 5; if (row) { n.pos = { r: row - 1, c: n.karte[row - 1].findIndex(k => k) }; }
+  return n;
+}
+const reihe = () => (run.level - 1) % 5;
+const offen = () => { if (run.pos?.r === reihe()) return []; const R = run.karte[reihe()]; return (run.pos ? run.karte[run.pos.r][run.pos.c].next : [0, 1, 2]).filter(c => R[c]); };
+const kraft = () => mods(run.schatz, run.fluch, run.klasse);
+const ausbau = p => Math.round(upCost(p.type, p.st || 1) * kraft().rabatt), wert = p => worth(p, kraft().rabatt);
+
+// ---------- Ton ----------
+let ac = null;
+function beep(f0, f1, dur, type = 'square', vol = .06, delay = 0) {
+  if (!ton || !ac) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0005, t + dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+}
+const S = {
+  bienen: () => beep(240, 300, .18, 'sawtooth', .025), schnee: () => beep(420, 180, .12, 'sine', .08), torte: () => beep(160, 380, .16, 'triangle', .08),
+  setzen: () => beep(320, 520, .09, 'triangle', .14), nein: () => beep(180, 120, .15, 'square', .05), weg: () => beep(500, 250, .1, 'triangle', .1),
+  kanone: () => beep(200, 60, .14, 'square', .06), chili: () => beep(500, 90, .22, 'sawtooth', .035), wasser: () => beep(280, 760, .12, 'sine', .09),
+  huhn: () => { beep(700, 1000, .07, 'square', .035); beep(1000, 600, .12, 'square', .035, .08); }, riese: () => { beep(260, 520, .2, 'square', .08); beep(520, 200, .5, 'square', .08, .2); },
+  breitseite: () => beep(120, 40, .3, 'square', .06), hit: () => beep(150, 70, .08, 'triangle', .09), kaputt: () => { beep(220, 35, .35, 'sawtooth', .07); beep(90, 30, .4, 'square', .05); },
+  schatz: () => [659, 880, 1175].forEach((f, i) => beep(f, f, .2, 'triangle', .12, i * .1)),
+  blase: () => beep(600, 1300, .16, 'sine', .06), blitz: () => beep(1400, 50, .4, 'sawtooth', .06),
+  sieg: () => [523, 659, 784, 1047].forEach((f, i) => beep(f, f, .22, 'square', .06, i * .13)), verloren: () => [392, 330, 262].forEach((f, i) => beep(f, f * .94, .3, 'triangle', .13, i * .22)),
+};
+addEventListener('pointerdown', () => { try { ac ??= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume().catch(() => {}); } catch { /* stumm */ } }, true);
+
+// ---------- Bühne ----------
+const cv = $('welt'), c = cv.getContext('2d');
+let W = 0, H = 0, dpr = 1, T = 0, sky = null, himmel = 'wiese';
+const isl = [{ x: 0, y: 0, s: 0 }, { x: 0, y: 0, s: 0 }]; // Mitte und Maßstab beider Inseln
+function resize() {
+  dpr = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  sky = document.createElement('canvas'); sky.width = cv.width; sky.height = cv.height;
+  const k = sky.getContext('2d'); k.scale(dpr, dpr);
+  const F = Kunst.HIMMEL[himmel], g = k.createLinearGradient(0, 0, 0, H); g.addColorStop(0, F[0]); g.addColorStop(.55, F[1]); g.addColorStop(1, F[2]); k.fillStyle = g; k.fillRect(0, 0, W, H);
+  k.save(); k.translate(W * .84, H * .16); k.fillStyle = himmel === 'sturm' ? 'rgba(255,255,255,.05)' : 'rgba(255,255,255,.13)';
+  for (let i = 0; i < 12; i++) { k.rotate(Math.PI / 6); k.beginPath(); k.moveTo(0, 0); k.lineTo(-H * .13, -H * 1.3); k.lineTo(H * .13, -H * 1.3); k.fill(); }
+  k.fillStyle = F[4]; k.beginPath(); k.arc(0, 0, Math.min(W, H) * .11, 0, 7); k.fill(); k.restore();
+  for (const [x, y, r] of [[.12, .3, .05], [.9, .47, .04], [.07, .62, .035]]) { // ferne Inseln
+    const R = Math.max(W, 500) * r * 1.4; k.fillStyle = F[3]; k.beginPath(); k.ellipse(W * x, H * y, R, R * .3, 0, 0, 7); k.fill(); k.beginPath(); k.moveTo(W * x - R, H * y); k.quadraticCurveTo(W * x - R * .4, H * y + R * .5, W * x, H * y + R * 1.1); k.quadraticCurveTo(W * x + R * .4, H * y + R * .5, W * x + R, H * y); k.fill();
+  }
+  if (himmel === 'sturm') { k.fillStyle = '#fff'; for (let i = 0; i < 70; i++) { k.globalAlpha = .3 + (i % 5) * .13; k.beginPath(); k.arc((i * 137.5) % W, (i * 71.3) % (H * .75), 1 + (i % 3) * .5, 0, 7); k.fill(); } k.globalAlpha = 1; }
+  document.body.style.background = F[1];
+  place(1);
+}
+const setHimmelStill = h => { himmel = h; };
+function setHimmel(h) { h = h === 'schiff' ? 'wiese' : h; if (h !== himmel) { himmel = h; resize(); } }
+const clouds = Array.from({ length: 7 }, (_, i) => ({ x: (i * .37) % 1, y: .08 + (i * .173) % .85, s: .5 + (i % 3) * .3, v: .004 + (i % 3) * .003 }));
+function cloud(x, y, s) {
+  c.fillStyle = '#fff'; c.beginPath();
+  for (const [a, b, r] of [[-46, 4, 22], [-18, -10, 31], [18, -5, 27], [46, 6, 19]]) { c.moveTo(x + a * s + r * s, y + b * s); c.arc(x + a * s, y + b * s, r * s, 0, 7); }
+  c.rect(x - 46 * s, y + 2 * s, 92 * s, 24 * s); c.fill();
+  c.fillStyle = '#d8f1fc'; c.beginPath(); c.ellipse(x, y + 23 * s, 62 * s, 6 * s, 0, 0, 7); c.fill();
+}
+// Kamera: beim Bauen ist die eigene Insel groß, im Kampf sind beide gleich groß
+function target() {
+  if (phase === 'start') {
+    const q = W > H * 1.15 ? Math.min(W / 1560, H / 870) : Math.min(W / 950, H / 1700);
+    return W > H * 1.15 ? [{ x: W * .24, y: H * .56, s: q }, { x: W * .77, y: H * .47, s: q }] : [{ x: W * .4, y: H * .625, s: q }, { x: W * .63, y: H * .405, s: q * .82 }];
+  }
+  const r = $('buehne').getBoundingClientRect(), w = r.width, h = r.height, bau = phase !== 'kampf' && phase !== 'ende', top = r.top + (bau ? 0 : 30), hh = r.bottom - top, boss = foe.boss ? 1 : 0;
+  if (w > hh * 1.2) {
+    const s = Math.min(w / 1560, hh / (560 + 90 * boss)), e = bau ? s * .86 : s, m = r.left + w / 2, wide = Math.min(w / 2, s * 860);
+    return [{ x: m - wide * .5, y: top + hh * .58, s }, { x: m + wide * .54, y: top + hh * (.46 + .08 * boss), s: e }];
+  }
+  if (bau) {
+    const s = Math.min(w / 772, hh / 780), e = s * (boss ? .56 : .62);
+    return [{ x: r.left + w * .5, y: r.bottom - 218 * s, s }, { x: r.left + w - Math.max(395 * e, w * .3), y: top + Math.max((255 + 120 * boss) * e, hh * .27), s: e }];
+  }
+  const s = Math.min(w / 790, hh / (880 + 110 * boss)), gap = Math.min(hh * .47, 440 * s);
+  return [{ x: r.left + w * .48, y: top + hh * .5 + gap * .5 + (25 + 60 * boss) * s, s }, { x: r.left + w * .52, y: top + hh * .5 - gap * .5 + (25 + 60 * boss) * s, s }];
+}
+function place(k) { target().forEach((t, i) => { for (const q in t) isl[i][q] += (t[q] - isl[i][q]) * k; }); }
+const bob = i => calm ? 0 : Math.sin(T * 1.1 + i * 2) * 4 * isl[i].s;
+// Feld -> lokale Inselkoordinaten. Vordere Reihen zeigen zueinander.
+const cell = (side, x, d) => iso(x - (N - 1) / 2, (side ? N - 1 - d : d) - (N - 1) / 2);
+function at(side, x, d, up = 0) { const [a, b] = cell(side, x, d), I = isl[side]; return [I.x + a * I.s, I.y + bob(side) + (b - up) * I.s]; }
+function tileRoh(side, px, py) { // auch außerhalb der Insel
+  const I = isl[side], a = (px - I.x) / I.s / 50, b = (py - I.y - bob(side)) / I.s / 25;
+  const x = Math.round((a + b) / 2) + (N - 1) / 2, y = Math.round((b - a) / 2) + (N - 1) / 2, d = side ? N - 1 - y : y;
+  return [x, d];
+}
+function tileAt(side, px, py) { const [x, d] = tileRoh(side, px, py); return x >= 0 && x < N && d >= 0 && d < N ? { x, d } : null; }
+const order = (side, list) => [...list].sort((a, b) => (a.x + (side ? N - 1 - a.d : a.d)) - (b.x + (side ? N - 1 - b.d : b.d)));
+function hitPart(side, list, px, py) {
+  for (const p of order(side, list).reverse()) {
+    const [x, y] = at(side, p.x, p.d), s = isl[side].s;
+    if (Math.abs(px - x) < 27 * s && py > y - 58 * s && py < y + 12 * s) return p;
+  }
+  const t = tileAt(side, px, py); return t && list.find(p => p.x === t.x && p.d === t.d);
+}
+
+// ---------- Effekte ----------
+let fx = [], shake = 0, dark = 0, flash = 0;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const upos = (u, up = 26) => at(u.side, u.x, u.d, up);
+function puff(x, y, s, cols, n = 8, v = 90) { if (fx.length > 260) return; for (let i = 0; i < n; i++) { const a = rnd(0, 6.3), q = rnd(.3, 1) * v * s; fx.push({ k: 'p', x, y, vx: Math.cos(a) * q, vy: Math.sin(a) * q - 40 * s, r: rnd(4, 9) * s, col: cols[i % cols.length], t: 0, life: rnd(.35, .7) }); } }
+const wort = (x, y, s, text, col) => (s > isl[0].s * 1.5 || fx.filter(f => f.k === 'w').length < 2) && fx.push({ k: 'w', x, y, text, col, r: s, rot: rnd(-.2, .2), t: 0, life: .75 });
+const zahl = (x, y, text, col, s) => fx.filter(f => f.k === 'n').length < 12 && fx.push({ k: 'n', x: x + rnd(-8, 8), y, text, col, r: s, t: 0, life: .8 });
+const pickOne = a => a[Math.floor(Math.random() * a.length)];
+const COLS = { kanone: ['#d9a55b', '#ffe08a'], chili: ['#ff5a1f', '#ffb020'], wasser: ['#46b4ff', '#d4f1ff'], huhn: ['#fff', '#ffe08a'], riese: ['#fff', '#ffe08a'], breitseite: ['#4a4468', '#ffb020'], bienen: ['#ffd23f', '#fff'], schnee: ['#fff', '#bfe4f5'], torte: ['#fff', '#ffb3dc'], eier: ['#fff6e0', '#ffd23f'], feuerregen: ['#ff5a1f', '#ffb020'], atem: ['#ff5a1f', '#ffb020'], hagel: ['#d9a55b', '#ffe08a'], schwarm: ['#ffd23f', '#fff'], feuerwerk: ['#ff5a1f', '#ffe14d', '#ff5fb0'], sterne: ['#ffe14d', '#fff'], salve: ['#4a4468', '#ffb020'], satellit: ['#ff5a7a', '#fff'], dreier: ['#4a4468', '#ffc928'], papagei: ['#ff4d5e', '#4db848'], zauber: ['#ffe14d', '#b9a8f0'], laser: ['#ff5a7a', '#fff'], drohne: ['#8ee6d3', '#fff'] };
+const RUF = { breitseite: 'BREITSEITE!', feuerregen: 'FEUERREGEN!', eier: 'EIERALARM!', frost: 'EISZEIT!', zucker: 'ZUCKERGUSS!', atem: 'FEUERATEM!' };
+function consume() {
+  for (const e of battle.events) {
+    const s = isl[0].s;
+    if (e.k === 'schuss') { S[e.s.type]?.(); const [x, y] = upos(e.s.from, 45); if (e.s.type !== 'riese') puff(x, y, s, ['#fff', '#f0e8ff'], 3, 50); }
+    else if (e.k === 'einschlag') { const [x, y] = upos(e.s.to); S.hit(); puff(x, y, s, COLS[e.s.type] || ['#fff'], e.s.type === 'riese' ? 26 : 6, e.s.type === 'riese' ? 260 : 90); if (e.s.type === 'riese') { shake = 14; wort(x, y - 30 * s, s * 2, 'PLUMPS!', '#ffc928'); } }
+    else if (e.k === 'treffer') { e.u.hitT = T; const [x, y] = upos(e.u, 62); if (e.n >= 7) zahl(x, y, Math.round(e.n), e.fire || e.src === 'chili' ? '#ffb020' : '#fff', s); if (e.u.type === 'kern' && e.n > 7) shake = Math.max(shake, 5); }
+    else if (e.k === 'kaputt') { const [x, y] = upos(e.u); S.kaputt(); shake = Math.max(shake, 7); puff(x, y, s, ['#c98142', '#fff', '#ffc928', '#b1b7d1'], 14, 170); wort(x, y - 20 * s, s, pickOne(['BUMM!', 'KRACH!', 'RUMMS!', 'ZACK!']), pickOne(['#ffc928', '#ff7a5c', '#7fe3ff'])); }
+    else if (e.k === 'blasePlatzt' || e.k === 'blaseHaelt') { const [x, y] = upos(e.u, 30); if (e.k === 'blasePlatzt') { S.blase(); zahl(x, y - 30 * s, 'Plopp!', '#bdf3ff', s); } }
+    else if (e.k === 'blasen') S.blase();
+    else if (e.k === 'geloescht') { const [x, y] = upos(e.u); puff(x, y, s, COLS.wasser, 6, 60); }
+    else if (e.k === 'heilt') { const [x, y] = upos(e.u, 50); if (Math.random() < .5) zahl(x, y, '+', '#9be07c', s * 1.2); }
+    else if (e.k === 'faehig') { const f = FAEHIG[e.id], [x, y] = at(e.slot === 'off' ? 1 : 0, 3, 3, 150); wort(x, y, s * 1.8, f.name.toUpperCase() + '!', e.slot === 'off' ? '#ff8a1c' : '#28bdf0'); (e.slot === 'off' ? S.riese : S.schatz)(); }
+    else if (e.k === 'daneben') { const [x, y] = upos(e.u, 50); zahl(x, y, 'Daneben!', '#dff4ff', s); }
+    else if (e.k === 'zurueck' || e.k === 'sprung') { const [x, y] = upos(e.u, 50); zahl(x, y, e.k === 'sprung' ? 'Boing!' : 'Zurück!', '#c9b8ff', s); S.blase(); }
+    else if (e.k === 'funke') fx.push({ k: 'f', a: upos(e.u, 30), b: upos(e.v, 30), r: s, t: 0, life: .22 });
+    else if (e.k === 'wirbel') { const [x, y] = upos(e.u); puff(x, y, s, ['#dff4ff', '#a3dcff'], 7, 110); }
+    else if (e.k === 'eis') { const [x, y] = upos(e.u); puff(x, y, s, COLS.schnee, 8, 80); }
+    else if (e.k === 'wut') { const [x, y] = upos(battle.core(1), 150); wort(x, y, s * 1.9, 'WÜTEND!', '#ff4d6a'); shake = 12; }
+    else if (e.k === 'kraft') { (e.kind === 'eier' ? S.huhn : e.kind === 'frost' || e.kind === 'zucker' ? S.blase : S.breitseite)(); const [x, y] = at(1, 3, 2, 110); wort(x, y, s * 1.9, RUF[e.kind], '#ff4d6a'); shake = 8; }
+    else if (e.k === 'blitz') { S.blitz(); flash = 1; for (const q of [0, 1]) { const [x, y] = upos(battle.core(q), 60); fx.push({ k: 'z', x, y, t: 0, life: .3, seed: Math.random() * 9 }); } }
+  }
+  battle.events.length = 0;
+}
+function drawFx(dt) {
+  c.lineJoin = 'round'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  fx.sort((a, b) => (a.k === 'w') - (b.k === 'w') || (a.r - b.r) * (a.k === 'w')); // Comic-Wörter liegen oben
+  for (const f of fx) {
+    f.t += dt; const p = f.t / f.life; if (p >= 1) continue;
+    if (f.k === 'p') { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 220 * dt; ell(c, f.x, f.y, f.r * (1 - p * .7), f.r * (1 - p * .7), f.col, 2); }
+    else if (f.k === 'n') { c.globalAlpha = p > .6 ? (1 - p) / .4 : 1; c.font = `400 ${Math.max(14, 25 * f.r)}px "Lilita One","Arial Black",sans-serif`; c.lineWidth = 5; c.strokeStyle = INK; const y = f.y - p * 34 * f.r; c.strokeText(f.text, f.x, y); c.fillStyle = f.col; c.fillText(f.text, f.x, y); c.globalAlpha = 1; }
+    else if (f.k === 'w') {
+      const q = f.r * Math.min(1, p * 7) * (p > .8 ? (1 - p) * 5 : 1); if (q <= 0) continue;
+      c.save(); c.font = '400 32px "Lilita One","Arial Black",sans-serif'; const w = c.measureText(f.text).width / 2 + 22;
+      c.translate(Math.max(w * q, Math.min(W - w * q, f.x)), f.y); c.rotate(f.rot); c.scale(q, q);
+      shape(c, Array.from({ length: 22 }, (_, i) => { const a = i / 22 * 6.283, r = i % 2 ? .78 : 1.12; return [Math.cos(a) * w * r, Math.sin(a) * 38 * r]; }), f.col, 4);
+      c.lineWidth = 7; c.strokeStyle = INK; c.strokeText(f.text, 0, 1); c.fillStyle = '#fff'; c.fillText(f.text, 0, 1); c.restore();
+    } else if (f.k === 'f') { c.lineCap = 'round'; c.beginPath(); c.moveTo(...f.a); c.lineTo((f.a[0] + f.b[0]) / 2 + 8 * f.r, (f.a[1] + f.b[1]) / 2 - 14 * f.r); c.lineTo(...f.b); c.lineWidth = 8 * f.r; c.strokeStyle = '#5b35c8'; c.stroke(); c.lineWidth = 4 * f.r; c.strokeStyle = '#ffe14d'; c.stroke(); }
+    else { c.beginPath(); c.moveTo(f.x + 30, 0); for (let i = 1; i < 6; i++) c.lineTo(f.x + Math.sin(f.seed + i * 2.6) * 24, f.y * i / 6); c.lineTo(f.x, f.y); c.lineWidth = 11; c.strokeStyle = INK; c.stroke(); c.lineWidth = 6; c.strokeStyle = '#fff6a0'; c.stroke(); }
+  }
+  fx = fx.filter(f => f.t < f.life);
+}
+
+// ---------- Zeichnen ----------
+// Mauern bewegen sich nicht: einmal zeichnen, dann als Bild wiederverwenden
+const bilder = {};
+function mauer(t) {
+  let b = bilder[t]; const Q = 1.7;
+  if (!b) { b = bilder[t] = document.createElement('canvas'); b.width = 120 * Q; b.height = 120 * Q; const k = b.getContext('2d'); k.scale(Q, Q); k.translate(60, 88); Kunst.part(k, t); }
+  c.drawImage(b, -60, -88, 120, 120);
+}
+function drawIsland(side, dt) {
+  const I = isl[side], kampf = battle && (phase === 'kampf' || phase === 'ende');
+  const list = !kampf && phase === 'ende' ? [] : kampf ? battle.units[side] : side ? foe.parts : phase === 'start' ? DEMO : run.parts;
+  c.save(); c.translate(I.x, I.y + bob(side)); c.scale(I.s, I.s);
+  Kunst.island(c, side ? foe.look : 'meine', calm ? 0 : T, side ? foe.figur : null);
+  const mark = (p, fill, w) => { const [x, y] = cell(side, p.x, p.d); shape(c, [[x - 47, y], [x, y + 23.5], [x + 47, y], [x, y - 23.5]], fill, w); };
+  if (phase === 'bau') {
+    const a = sel && sel.side === side ? sel.p : null, type = side ? null : pick;
+    if (!side && !plan && (type || a)) for (let x = 0; x < N; x++) for (let d = 0; d < N; d++) if (!run.parts.some(p => p.x === x && p.d === d)) mark({ x, d }, 'rgba(255,255,255,.38)', 0);
+    if (a) mark(a, '#ffc928', 4);
+    if (!side && drag?.moved && drag.over) mark(drag.over, '#ffc928', 4);
+    const boni = p => TYPES[p.type].near && list.forEach(q => { if (near(p, q) && (p.type === 'blase' || TYPES[q.type].dmg)) mark(q, p.type === 'blase' ? '#bdf3ff' : '#ffe36b', 3); });
+    if (plan) { /* Platten zeigen hier nur die Stufe */ } else if (a) boni(a); else if (!type) list.forEach(boni);
+  }
+  if (kampf && phase === 'kampf') { // Zielfelder am Boden: beim Zielen, unter dem fallenden Huhn und unter Schild oder Wirbelsturm
+    const felder = battle.felder.filter(z => z.side === side).map(z => [z, z.id === 'schild' ? '#7fdcff' : '#e3d9ff', z.t < 2 && !calm && Math.sin(T * 14) > 0]);
+    for (const s of battle.shots) if (s.type === 'riese' && s.to.side === side) felder.push([s.to, '#ff8a94']);
+    if (zielt?.side === side) felder.push([zielt, side ? '#ff8a94' : '#7fdcff']);
+    for (const [z, col, aus] of felder) if (!aus) for (let x = 0; x < N; x++) for (let d = 0; d < N; d++) if (z.bahn ? x === z.x : imFeld({ x, d }, z)) mark({ x, d }, col, 2.5);
+  }
+  const PLATTE = [null, '#f3ecff', '#4fb4ff', '#ffc21a'], stufen = plan && phase === 'bau';
+  // Bodenplatten zuerst, damit keine ein Gebäude verdeckt: Stufe 2 blau, Stufe 3 gold
+  for (const u of list) if (u.type !== 'kern' && ((u.st || 1) > 1 || stufen) && !(kampf && u.hp <= 0) && u !== (drag?.moved && drag.p)) { mark(u, PLATTE[u.st || 1], 3); }
+  if (phase === 'bau' && sel?.side === side) { const [x, y] = cell(side, sel.p.x, sel.p.d); shape(c, [[x - 47, y], [x, y + 23.5], [x + 47, y], [x, y - 23.5]], null, 9); c.strokeStyle = '#fff'; c.lineWidth = 4; c.stroke(); }
+  for (const u of order(side, list)) {
+    if (drag?.moved && u === drag.p) continue;
+    const [x, y] = cell(side, u.x, u.d);
+    c.save(); c.translate(x, y);
+    if (kampf && u.hp <= 0) { ell(c, 0, 0, 30, 14, 'rgba(42,26,74,.35)', 0); for (const [a, b, r] of [[-14, 0, 8], [8, 4, 9], [2, -7, 7]]) ell(c, a, b, r, r * .7, '#8a7a9a', 3); c.restore(); continue; }
+    const w = kampf && T - (u.hitT ?? -9) < .16 ? Math.sin(T * 70) * 4 : 0;
+    c.translate(w, 0);
+    const pop = u.pop ? Math.min(1, (T - u.pop) * 6) : 1; if (pop < 1) c.scale(1.25 - pop * .25, .5 + pop * .5);
+    if (stufen && u.type !== 'kern') { c.translate(0, 5); c.scale(.66, .66); }
+    if (u.type === 'holz' || u.type === 'stein') mauer(u.type);
+    else Kunst.part(c, u.type, { t: calm ? 0 : T, dir: side ? -1 : 1, enemy: side, hut: side ? foe.hut : KLASSEN[run?.klasse || 'bau'].hut, boss: side && (foe.boss || foe.art === 'elite') && (foe.look === 'schiff' ? 'schiff' : 'krone'), kick: u.kick ?? 9, stun: u.stun || 0, frac: kampf ? u.hp / u.max : 1, seed: u.x * 1.3 + u.d * 2.1 });
+    if (kampf) {
+      if (u.eis > 0) { c.globalAlpha = .6; shape(c, [[-34, 8], [-36, -52], [-14, -68], [30, -58], [36, 4], [4, 18]], '#a8e4ff', 3); c.globalAlpha = 1; }
+      else if (u.frost > 0) for (const [a, b] of [[-20, -8], [18, -14], [2, 4]]) ell(c, a, b, 6, 5, '#eafaff', 2);
+      if (u.burn > 0) { Kunst.flame(c, -14, 2, .6, T); Kunst.flame(c, 15, 0, .5, T + 1); }
+      if (u.bub > 0) { Kunst.bubble(c, 0, -30, 46, .9); if (u.dick > 0) { ell(c, 0, -30, 48, 48, null, 6); c.strokeStyle = '#28bdf0'; c.lineWidth = 5; c.stroke(); } }
+      if (u.hp < u.max && u.type !== 'kern') { const f = u.hp / u.max; c.fillStyle = INK; c.fillRect(-24, 10, 48, 10); c.fillStyle = f > .5 ? '#8edb52' : f > .25 ? '#ffc928' : '#ff4d6a'; c.fillRect(-21, 13, 42 * f, 4); }
+    }
+    c.restore();
+  }
+  // Stufenschilder ganz oben, damit sie auf einer vollen Insel immer lesbar sind
+  if (phase === 'bau') for (const u of order(side, list)) {
+    const st = u.st || 1; if (u.type === 'kern' || (drag?.moved && u === drag.p) || (st < 2 && !stufen)) continue;
+    const [x, y] = cell(side, u.x, u.d), R = stufen ? 15 : 12.5, preis = stufen && !side && st < STUFEN ? ausbau(u) : 0; c.save(); c.translate(x - (preis ? 17 : 0), y + (stufen ? 6 : 9));
+    ell(c, 0, 0, R, R, PLATTE[st], 3.5); c.font = `400 ${stufen ? 22 : 18}px "Lilita One","Arial Black",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = INK; c.fillText(st, 0, 1);
+    if (stufen && !side && run.star[u.type]) shape(c, Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 5 : 11; return [-14 + Math.cos(a) * r, -12 + Math.sin(a) * r]; }), '#ff4d6a', 2.5); // durch Karten verstärkt
+    if (preis) { // Preis zum Verbessern: grün, wenn das Gold reicht
+      c.font = '400 21px "Lilita One","Arial Black",sans-serif'; const w = c.measureText(preis).width + 10, da = preis <= run.gold;
+      shape(c, [[13, -13], [17 + w, -13], [17 + w, 13], [13, 13]], da ? '#5cd84a' : '#cfc6d8', 3); c.fillStyle = da ? INK : '#6b5f7d'; c.fillText(preis, 15 + w / 2, 1);
+    }
+    c.restore();
+  }
+  if (stufen && sel && !side) { const [x, y] = cell(0, sel.p.x, sel.p.d), P = [[x - 50, y], [x, y + 25], [x + 50, y], [x, y - 25]]; shape(c, P, null, 14); c.strokeStyle = '#fff'; c.lineWidth = 8; c.stroke(); }
+  if (zielt?.side === side) { // Umriss über den Gebäuden, damit er auf voller Insel sichtbar bleibt
+    const h = zielt.bahn ? [.5, N / 2] : [1.5, 1.5], [x, y] = cell(side, zielt.x, zielt.bahn ? (N - 1) / 2 : zielt.d), P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { const [u, v] = iso(a * h[0], b * h[1]); return [x + u, y + v]; });
+    c.lineJoin = 'round'; shape(c, P, null, 20); c.strokeStyle = '#fff'; c.lineWidth = 14; c.stroke(); c.strokeStyle = side ? '#ff2d50' : '#1496e0'; c.lineWidth = 8 + (calm ? 0 : Math.sin(T * 7) * 2); c.stroke();
+  }
+  if (kampf && battle) dauerEffekte(side);
+  c.restore();
+}
+function dauerEffekte(side) { // laufende Fähigkeiten sichtbar machen
+  const D = battle.dauer, tafel = (t, col, y) => { c.font = '400 34px "Lilita One","Arial Black",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 8; c.strokeStyle = INK; c.strokeText(t, 0, y); c.fillStyle = col; c.fillText(t, 0, y); };
+  if (side && D.zeitlupe > 0) { c.globalAlpha = .28; ell(c, 0, -20, 330, 185, '#38a8f5', 0); c.globalAlpha = 1; tafel('Zeitlupe', '#a8efff', 205); }
+  if (!side && D.spiegel > 0) { c.globalAlpha = .3; ell(c, 0, -30, 330, 200, '#a78bff', 0); c.globalAlpha = 1; ell(c, 0, -30, 330, 200, null, 7); tafel('Spiegel', '#e0d4ff', 205); }
+  if (!side && D.nebel > 0) { c.globalAlpha = .6; for (let i = 0; i < 6; i++) { const x = ((i * 137 + (calm ? 0 : T * 40)) % 620) - 310; for (const [a, b, q] of [[-40, 0, 40], [0, -14, 52], [44, 2, 38]]) ell(c, x + a, -90 + (i % 3) * 75 + b, q, q * .6, '#eef6fb', 0); } c.globalAlpha = 1; tafel('Nebel', '#fff', 205); }
+  if (!side && D.turbo > 0) tafel('Turbo', '#ffe14d', 205);
+}
+function arc(a, b, h, p) { return [a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p - Math.sin(p * Math.PI) * h]; }
+function aimLines() { // zeigt beim Bauen, was eine gerade schießende Waffe zuerst trifft
+  const a = drag?.moved && drag.over ? { ...drag.p, ...drag.over } : sel?.p || (run?.parts.includes(zuletzt) ? zuletzt : null), side = sel?.side || 0;
+  if (phase !== 'bau' || plan || !a || TYPES[a.type].aim !== 'bahn') return;
+  const foes = (side ? run.parts : foe.parts).map(p => ({ ...p, hp: 1 })), t = laneTarget(a.x, foes); if (!t) return;
+  const p = at(side, a.x, a.d, 40), q = at(1 - side, t.x, t.d, 20);
+  c.beginPath(); c.moveTo(...p); for (let i = 1; i <= 16; i++) c.lineTo(...arc(p, q, 26 * isl[0].s, i / 16));
+  c.setLineDash([9, 9]); c.lineDashOffset = -T * 40; c.lineCap = 'round'; c.lineWidth = 8; c.strokeStyle = INK; c.stroke(); c.lineWidth = 4; c.strokeStyle = '#fff'; c.stroke(); c.setLineDash([]);
+  ell(c, q[0], q[1], 13, 13, null, 8); c.strokeStyle = '#ff4d6a'; c.lineWidth = 4; c.stroke();
+}
+function draw(dt) {
+  c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(sky, 0, 0); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (const w of clouds) { if (!calm) w.x = (w.x + w.v * dt) % 1.3; c.globalAlpha = .55 + w.s * .3; cloud((w.x - .15) * W, w.y * H, w.s * Math.max(.6, Math.min(1.3, W / 800))); } c.globalAlpha = 1;
+  dark += ((phase === 'kampf' && battle.stormIn < 3 ? .42 : 0) - dark) * Math.min(1, dt * 3);
+  if (dark > .01) { c.fillStyle = `rgba(42,26,90,${dark})`; c.fillRect(0, 0, W, H); }
+  c.save(); if (shake > .3 && !calm) c.translate(rnd(-shake, shake) * .5, rnd(-shake, shake) * .5); shake *= Math.exp(-dt * 7);
+  if (run && (phase === 'karte' || phase === 'truhe')) drawKarte(); else { const v = zielt ? zielt.side : 0; drawIsland(1 - v, dt); if (zielt) { c.fillStyle = 'rgba(42,26,90,.45)'; c.fillRect(-20, -20, W + 40, H + 40); } drawIsland(v, dt); aimLines(); }
+  if (battle && phase === 'kampf') for (const s of battle.shots) {
+    const p = Math.min(1, s.t / s.fly), up = s.from.side, a = at(up, s.from.x, s.from.d, 48), b = upos(s.to), lob = !['kanone', 'chili', 'breitseite', 'schnee', 'atem', 'dreier', 'zauber', 'salve', 'laser'].includes(s.type);
+    if (s.type === 'laser') { let e = b; for (const u of battle.units[s.to.side]) if (u.x === s.to.x && u.hp > 0 && u.d > s.to.d) e = upos(u); c.lineCap = 'round'; for (const [col, w] of [[INK, 13], ['#ff5a7a', 9], ['#fff', 4]]) { c.strokeStyle = col; c.lineWidth = w * isl[0].s; c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.lineTo(...e); c.stroke(); } continue; }
+    let [x, y] = arc(a, b, (lob ? 210 : 40) * isl[0].s, p);
+    if (s.type === 'satellit') { if (p < .5) continue; x = b[0]; y = b[1]; }
+    if (s.type === 'riese' || s.type === 'sterne') { const q = Math.max(0, (p - .35) / .65); x = b[0]; y = -120 + (b[1] + 120) * q * q; if (p < .35) continue; }
+    c.save(); c.translate(x, y); c.scale(isl[0].s, isl[0].s); Kunst.shot(c, s.type, { t: s.t, dir: up ? -1 : 1 }); c.restore();
+  }
+  if (drag?.moved) { const [gx, gy] = drag.over ? at(0, drag.over.x, drag.over.d) : [drag.px, drag.py - 14]; c.save(); c.translate(gx, gy); c.scale(isl[0].s * 1.1, isl[0].s * 1.1); Kunst.part(c, drag.p.type, { t: T, kick: 9, hut: KLASSEN[run.klasse].hut }); c.restore(); }
+  drawFx(dt); c.restore();
+  if (flash > .02) { if (!calm) { c.fillStyle = `rgba(255,255,255,${flash * .35})`; c.fillRect(0, 0, W, H); } flash *= Math.exp(-dt * 9); }
+}
+// ---------- Weltkarte ----------
+const ART = { normal: 'Kampf', elite: 'Elite', schatz: 'Schatz', boss: 'Boss' };
+const TYPISCH = ['kanone', 'chili', 'huhn', 'schnee', 'torte', 'robo'];
+function kartenOrt(r0, c0) { // Bildschirmpunkt einer Station; hochkant von unten nach oben, quer von links nach rechts
+  const b = $('buehne').getBoundingClientRect(), hoch = b.height > b.width * .8;
+  if (hoch) { const w = Math.min(b.width, 620); return [b.left + b.width / 2 + (c0 - 1) * w * .31, b.bottom - b.height * (.115 + (r0 + .45) * .166), Math.min(w / 4.3, b.height * .125) / 100]; }
+  return [b.left + b.width * (.135 + (r0 + .5) * .165), b.top + b.height * (.54 + (c0 - 1) * .32), Math.min(b.width / 7.8, b.height * .27, 150) / 100];
+}
+function drawKarte() {
+  const K = run.karte, jetzt = reihe(), frei = offen(), wi = weltOf(run.level), L = Kunst.LOOK[WELTEN[wi].look], start = kartenOrt(-1, 1), war = (r, k) => run.weg[r] === k;
+  c.lineCap = 'round';
+  const linie = (a, b, col, w, dash) => { c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.setLineDash(dash || []); c.lineWidth = w; c.strokeStyle = col; c.stroke(); c.setLineDash([]); };
+  const wege = [];
+  K[0].forEach((k, i) => k && wege.push([start, kartenOrt(0, i), war(0, i), jetzt === 0]));
+  K.forEach((R, r) => R.forEach((k, i) => k && k.next.forEach(n => wege.push([kartenOrt(r, i), kartenOrt(r + 1, n), war(r, i) && war(r + 1, n), run.pos && run.pos.r === r && run.pos.c === i]))));
+  wege.sort((a, b) => (a[2] + a[3]) - (b[2] + b[3]));
+  for (const [a, b, da, geht] of wege) { linie(a, b, da || geht || wi < 5 ? INK : '#b9a8f0', da || geht ? 9 : 6, da ? null : [1, 13]); if (da || geht) linie(a, b, da ? '#ffc928' : '#fff', 5, da ? null : [1, 13]); }
+  K.forEach((R, r) => R.forEach((k, i) => {
+    if (!k) return; const [x, y, s] = kartenOrt(r, i), geht = r === jetzt && frei.includes(i), da = war(r, i), an = geht && ziel === i, boss = k.art === 'boss';
+    c.save(); c.translate(x, y + (geht && !calm ? Math.sin(T * 3 + i) * 3 : 0)); const q = s * (boss ? 1.25 : 1); c.scale(q, q); c.lineJoin = 'round';
+    c.globalAlpha = geht || da || boss ? 1 : r < jetzt ? .4 : .72;
+    if (geht) ell(c, 0, 0, 57 + (calm ? 0 : Math.sin(T * 4) * 2), 27, an ? '#ffc928' : '#fff', 4);
+    c.beginPath(); c.moveTo(-46, 0); c.bezierCurveTo(-42, 22, -22, 22, -15, 30); c.quadraticCurveTo(-6, 35, 0, 37); c.quadraticCurveTo(9, 34, 17, 29); c.bezierCurveTo(24, 21, 42, 22, 46, 0); c.closePath(); c.fillStyle = L.l; c.fill(); c.lineWidth = 4; c.strokeStyle = INK; c.stroke();
+    ell(c, 0, 0, 46, 20, k.art === 'elite' ? '#ff8a94' : L.a, 4);
+    c.translate(0, 3);
+    if (boss) { const F = WELTEN[wi].boss; if (F.figur) { c.translate(0, F.figur === 'chili' ? -6 : -3); c.scale(.25, .25); Kunst.figur(c, F.figur, calm ? 0 : T); } else { c.scale(.85, .85); Kunst.part(c, 'kern', { t: calm ? 0 : T, dir: -1, enemy: 1, boss: 'schiff' }); } }
+    else if (k.art === 'schatz') { c.scale(.72, .72); Kunst.truhe(c, { offen: da }); }
+    else if (k.art === 'elite') { c.scale(.8, .8); Kunst.part(c, 'kern', { t: calm ? 0 : T, dir: -1, enemy: 1, boss: 'krone' }); }
+    else { c.scale(.85, .85); Kunst.part(c, TYPISCH[wi], { t: calm ? 0 : T, dir: -1 }); }
+    c.restore(); c.globalAlpha = 1;
+    if (geht || boss) { c.font = '400 16px "Lilita One","Arial Black",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 5; c.strokeStyle = INK; const ty = y + 36 * q; c.strokeText(ART[k.art], x, ty); c.fillStyle = k.art === 'elite' || boss ? '#ffb3bb' : k.art === 'schatz' ? '#ffe36b' : '#fff'; c.fillText(ART[k.art], x, ty); }
+  }));
+  const [x, y, s] = run.pos ? kartenOrt(run.pos.r, run.pos.c) : start; c.save(); c.translate(x, y - (run.pos ? 34 * s : 0)); c.scale(s * .8, s * .8); Kunst.part(c, 'kern', { t: calm ? 0 : T, dir: 1, hut: KLASSEN[run.klasse].hut }); c.restore();
+}
+function karte() {
+  phase = 'karte'; battle = null; pick = sel = drag = zuletzt = null; fx = []; run.ort = null;
+  const W0 = WELTEN[weltOf(run.level)]; setHimmel(W0.look);
+  zeige('karte'); const f = offen(); ziel = f.length === 1 ? f[0] : null; save(); kopf(); kartenInfo();
+}
+function kartenInfo() {
+  const k = ziel === null ? null : run.karte[reihe()][ziel], W0 = WELTEN[weltOf(run.level)]; let h = '<p><b>Wohin fliegst du?</b> Tippe auf eine leuchtende Insel. Die Wege führen alle zum Boss.</p>';
+  if (k) {
+    const f = k.art === 'schatz' ? null : enemyFor(run.level, k.art, k.seed), g = reward(run.level, k.art) + kraft().gold;
+    h = k.art === 'schatz' ? '<p><b>Schatztruhe:</b> Darin liegt ein besonderer Gegenstand. Vorsicht, manche Truhen sind verflucht! Hier gibt es keinen Kampf, aber auch kein Gold und keine Karte.</p>'
+      : `<p><b>${k.art === 'elite' ? 'Elite: ' : k.art === 'boss' ? 'Boss: ' : ''}${esc(f.name)}.</b> ${esc(f.tip)} <b>Belohnung:</b> ${g} Gold und ${k.art === 'normal' ? 'eine Karte' : 'zwei Karten'}${k.art === 'boss' ? ', dazu ein Herz' : ''}.</p>`;
+  }
+  $('kinfo').innerHTML = h; $('los2').disabled = !k; $('los2').textContent = k?.art === 'schatz' ? 'Zur Truhe!' : 'Hinfliegen!';
+}
+function betrete() {
+  const r = reihe(), k = run.karte[r][ziel]; run.pos = { r, c: ziel }; run.weg[r] = ziel;
+  if (k.art === 'schatz') { save(); return truheSheet(); }
+  run.ort = { r, c: ziel }; bau();
+}
+function weiter(art) { // Station geschafft
+  run.xp += xpFuer(run.level, art); run.punkte += punkteFuer(run.level, art);
+  run.level++; run.ort = null;
+  if ((run.level - 1) % 5 === 0) { run.karte = weltkarte(zufall('karte')); run.pos = null; run.weg = []; run.neueWelt = true; }
+}
+function truheSheet() {
+  phase = 'truhe'; zeige('karte');
+  blatt(`<h2>Eine Schatztruhe!</h2><canvas class="gross-bild" data-t="truhe" width="352" height="320"></canvas><p>Öffnen ist spannend, aber manche Truhen sind verflucht. Du kannst auch nur die Münzen daneben einsammeln.</p><div class="reihe"><button class="gross" id="auf">Öffnen!</button><button id="zu">${40 + run.level * 2} Gold nehmen</button></div>`);
+  $('zu').onclick = () => { run.gold += 40 + run.level * 2; weiter('schatz'); fertig(); };
+  $('auf').onclick = () => {
+    const w = zufall('truhe'), frei = mix(Object.keys(SCHATZ), w).filter(k => !run.schatz.includes(k)), boese = mix(Object.keys(FLUCH), w).filter(k => !run.fluch.includes(k)), s = frei[0], f = w() < .35 ? boese[0] : null;
+    if (s) run.schatz.push(s); else run.gold += 150; if (f) run.fluch.push(f);
+    weiter('schatz'); save(); S.schatz(); if (f) setTimeout(S.nein, 450);
+    blatt(`<h2>${f ? 'Oh nein, verflucht!' : 'Was für ein Fund!'}</h2><div class="liste">${s ? zeile(s) : '<p>150 Gold!</p>'}${f ? zeile(f) : ''}</div>${f ? '<p>Der Fluch verschwindet, sobald du den nächsten Boss besiegst.</p>' : ''}<button class="gross" id="ok">Weiter</button>`); $('ok').onclick = fertig;
+  };
+}
+const zeile = id => { const d = SCHATZ[id] || FLUCH[id]; return `<div class="${FLUCH[id] ? 'fluch' : ''}">${icon(id)}<p><b>${esc(d.name)}</b><br>${esc(d.text)}</p></div>`; };
+const fertig = () => { $('decke').hidden = true; karte(); if (run.neueWelt) neueWelt(); };
+function neueWelt() {
+  const wi = weltOf(run.level);
+  blatt(`<h2>Neue Welt: ${esc(WELTEN[wi].name)}!</h2><p>Welt ${wi + 1} von 6. Hier warten neue Gegner und am Ende <b>${esc(WELTEN[wi].boss.name)}</b>. Dein Kristallkern ist gewachsen und hält mehr aus.</p><button class="gross" id="ok">Weiter!</button>`);
+  $('ok').onclick = () => { delete run.neueWelt; save(); $('decke').hidden = true; };
+}
+let last = 0, acc = 0, endT = 0;
+function tick(dt, ohneBild) {
+  T += dt; place(calm ? 1 : 1 - Math.exp(-dt * 6));
+  if (phase === 'kampf' && !zielt) {
+    acc += dt * speed; while (acc > 1 / 60) { acc -= 1 / 60; battle.step(1 / 60); } consume();
+    $('hp0').style.transform = `scaleX(${battle.core(0).hp / battle.core(0).max})`; $('hp1').style.transform = `scaleX(${battle.core(1).hp / battle.core(1).max})`;
+    const u = Math.floor(battle.t); if ($('uhr').textContent !== '' + u) $('uhr').textContent = u;
+    if (battle.over) { phase = 'ende'; zielt = null; endT = T + 1.3; battle.shots = []; $('off').disabled = $('def').disabled = true; const k = battle.core(battle.over === 'sieg' ? 1 : 0), [x, y] = upos(k); puff(x, y, isl[0].s * 1.6, ['#ffc928', '#fff', '#ff5fb0', '#38c8f5'], 34, 240); }
+  } else if (phase === 'ende' && endT && T > endT) { endT = 0; ergebnis(); }
+  if (!ohneBild) draw(dt);
+}
+function loop(now) { const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; tick(dt); requestAnimationFrame(loop); }
+
+// ---------- Oberfläche ----------
+const esc = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+const icon = t => `<canvas data-t="${t}" width="176" height="160"></canvas>`;
+function icons(root) { root.querySelectorAll('canvas[data-t]').forEach(k => { const q = k.getContext('2d'); if (k.classList.contains('gross-bild')) q.translate(176, 270); else q.translate(88, 128); q.scale(1.3, 1.3); if (k.classList.contains('gross-bild')) q.scale(1.9, 1.9); Kunst.icon(q, k.dataset.t); }); }
+const HERZ = v => `<svg viewBox="0 0 24 24"><path d="M12 21C5 15.500 2 12 2 8a5 5 0 0 1 10-1.500A5 5 0 0 1 22 8c0 4-3 7.500-10 13z" fill="${v ? '#ff4d6a' : '#d9cfe0'}" stroke="#2a1a4a" stroke-width="2.600" stroke-linejoin="round"/></svg>`;
+function kopf() {
+  $('stufe').textContent = run.duell ? 'Duell' : run.tag ? `Tagesreise, Level ${run.level - (run.wahl ? 1 : 0)}` : `Level ${run.level - (run.wahl ? 1 : 0)} von ${LEVELS}`; $('leben').hidden = !!run.duell; $('raus').hidden = !run.duell; $('gegner').textContent = phase === 'karte' || phase === 'truhe' ? WELTEN[weltOf(run.level)].name : foe.name; $('gold').textContent = run.gold;
+  $('leben').innerHTML = [1, 2, 3].map(i => HERZ(i <= run.leben)).join(''); $('leben').setAttribute('aria-label', `${run.leben} von 3 Leben`);
+  $('ton').innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#2a1a4a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="#ffc928"/>${ton ? '<path d="M16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/>' : '<path d="M17 9.500l5 5M22 9.500l-5 5"/>'}</svg>`;
+}
+function zeige(teil) { // welcher Teil der Fußleiste sichtbar ist
+  $('app').hidden = false; $('logo').hidden = true; $('decke').hidden = true;
+  $('karte').hidden = teil !== 'karte'; $('bau').hidden = teil !== 'bau'; $('kampf').hidden = $('balken').hidden = teil !== 'kampf';
+}
+const preis = t => run.gratis[t] > 0 ? 0 : TYPES[t].cost;
+function laden() {
+  const box = $('laden'), left = box.scrollLeft;
+  box.innerHTML = PARTS.filter(t => run.types.includes(t)).map(t => {
+    const g = run.gratis[t] || 0, st = run.star[t] || 0;
+    return `<button data-t="${t}" class="${pick === t ? 'an' : ''} ${preis(t) > run.gold ? 'teuer' : ''}" aria-pressed="${pick === t}" aria-label="${esc(TYPES[t].name)}, ${preis(t)} Gold">${icon(t)}${st ? `<span class="plus">+${st * 25} %</span>` : ''}<b>${g ? 'Gratis' : TYPES[t].cost}</b></button>`;
+  }).join(''); icons(box); box.scrollLeft = left;
+  const p = sel && !sel.side && sel.p.type !== 'kern' ? sel.p : null; box.hidden = !!p || plan; $('werk').hidden = !p && !plan;
+  $('plan').setAttribute('aria-pressed', plan); $('plan').textContent = plan ? 'Zurück zum Bauen' : 'Stufen zeigen';
+  if (plan && p) {
+    const st = p.st || 1, k = st < STUFEN ? ausbau(p) : 0, fehlt = k - run.gold;
+    $('werk').innerHTML = `${k ? `<button id="ja" class="gross" ${fehlt > 0 ? 'disabled' : ''}>Ja, verbessern<small>${fehlt > 0 ? `${k} Gold, dir fehlen ${fehlt}` : `für ${k} Gold`}</small></button>` : '<button class="gross" disabled>Höchste Stufe</button>'}<button id="nein">${k ? 'Nein' : 'Zurück'}</button>`;
+    if (k) $('ja').onclick = () => { verbessere(p); sel = null; const h = `${TYPES[p.type].name} ist jetzt Stufe ${p.st}.`; hint = h; ui(); };
+    $('nein').onclick = () => { sel = null; ui(); };
+  } else if (plan) {
+    const n = [1, 2, 3].map(s => run.parts.filter(q => q.type !== 'kern' && (q.st || 1) === s).length);
+    $('werk').innerHTML = n.map((k, i) => `<div class="chip s${i + 1}"><b>${k}</b>Stufe ${i + 1}</div>`).join('');
+  } else if (p) {
+    const st = p.st || 1, k = st < STUFEN ? ausbau(p) : 0;
+    $('werk').innerHTML = `<button id="besser" class="gross" ${k ? '' : 'disabled'}>${k ? `Verbessern<small>Stufe ${st + 1}: +40 % für ${k} Gold</small>` : 'Höchste Stufe'}</button><button id="verkauf">Abbauen<small>+${wert(p)} Gold</small></button><button id="fertig">Fertig</button>`;
+    $('besser').onclick = () => verbessere(p);
+    $('fertig').onclick = () => { sel = null; ui(); };
+    $('verkauf').onclick = () => { run.parts.splice(run.parts.indexOf(p), 1); run.gold += wert(p); if (p.gratis) run.gratis[p.type] = (run.gratis[p.type] || 0) + 1; sel = null; S.weg(); save(); ui(); };
+  }
+}
+function verbessere(p) {
+  const st = p.st || 1; if (st >= STUFEN) return nope(`${TYPES[p.type].name} hat schon die höchste Stufe.`);
+  const k = ausbau(p); if (k > run.gold) return nope(`Dafür fehlen dir ${k - run.gold} Gold.`);
+  run.gold -= k; p.st = st + 1; p.pop = T; S.schatz(); const [x, y] = at(0, p.x, p.d, 20); puff(x, y, isl[0].s, ['#ffc928', '#fff'], 14, 120);
+  hint = `${TYPES[p.type].name} ist jetzt Stufe ${p.st}.`; save(); ui();
+}
+function zahlen(p) { // Leben und Schaden, dieselbe Rechnung wie im Kampf
+  const u = new Battle([{ type: 'kern', x: 0, d: 0 }, { ...p, x: 6, d: 6 }], foe, { star: run.star, level: run.level, mod: kraft() }).units[0][1], m = kraft(), D = TYPES[p.type].dmg;
+  return [u.max, D ? Math.round(D * u.mul * m.schaden * (p.type === 'kanone' ? m.kanone : 1)) : 0];
+}
+function werte(p) { if (p.type === 'kern') return ''; const [l, s] = zahlen(p); return ` (Leben ${l}${s ? `, Schaden ${s}` : ''})`; }
+function vergleich(p) { const [l, s] = zahlen(p), [l2, s2] = zahlen({ ...p, st: (p.st || 1) + 1 }); return `Leben ${l} wird ${l2}${s ? `, Schaden ${s} wird ${s2}` : ''}.`; }
+function info() {
+  let h;
+  if (hint) h = `<p><b>${esc(hint)}</b></p>`;
+  else if (plan && sel) {
+    const p = sel.p, st = p.st || 1, n = `<b>${esc(TYPES[p.type].name)}`;
+    h = st < STUFEN ? `<p>${n} auf Stufe ${st + 1} verbessern?</b> ${vergleich(p)}${run.star[p.type] ? ` <span class="karte-plus">+${run.star[p.type] * 25} % durch Karten</span>` : ''}</p>` : `<p>${n}</b> hat schon die höchste Stufe${werte(p)}.</p>`;
+  } else if (plan) h = '<p><b>Stufen-Ansicht:</b> Neben der Stufe steht der Preis zum Verbessern, bei Grün reicht dein Gold. Ein roter Stern heißt: durch Karten verstärkt.</p>';
+  else if (sel) {
+    const T0 = TYPES[sel.p.type], own = !sel.side;
+    h = `<p><b>${esc(T0.name)}</b>${sel.p.type === 'kern' ? '' : ` Stufe ${sel.p.st || 1}`}${own ? '' : ' (Gegner)'}${own && run.star[sel.p.type] ? `, <span class="karte-plus">+${run.star[sel.p.type] * 25} % durch Karten</span>` : ''}${own ? werte(sel.p) : ''}: ${esc(T0.text)}</p>`;
+  } else if (pick) h = `<p><b>${esc(TYPES[pick].name)}:</b> ${esc(TYPES[pick].text)} Tippe auf ein Feld.</p>`;
+  else if (run.level === 1 && run.parts.length < 2) h = '<p><b>Los geht’s!</b> Tippe unten auf ein Bauteil und dann auf ein Feld deiner Insel.</p>';
+  else h = `<p><b>${foe.art === 'elite' ? 'Elite: ' : ''}${esc(foe.name)}.</b> ${esc(foe.tip)}</p>`;
+  $('info').classList.toggle('plan', plan); $('info').innerHTML = h; hint = null;
+}
+function ui() { kopf(); laden(); info(); }
+function bau() {
+  if (run.duell) return duellBau();
+  const k = run.karte[run.ort.r][run.ort.c];
+  phase = 'bau'; battle = null; foe = enemyFor(run.level, k.art, k.seed); pick = sel = drag = zuletzt = null; fx = []; plan = false;
+  if (run.neuStark?.length) { hint = [...new Set(run.neuStark)].map(t => `${TYPES[t].name}: jetzt alle +${run.star[t] * 25} % stärker.`).join(' '); delete run.neuStark; }
+  setHimmel(foe.look); zeige('bau'); save(); ui();
+}
+const nope = t => { hint = t; S.nein(); info(); };
+$('laden').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const t = b.dataset.t;
+  if (pick === t) pick = null; else if (preis(t) > run.gold) { pick = sel = null; laden(); return nope(`Dafür fehlen dir ${preis(t) - run.gold} Gold.`); } else pick = t;
+  sel = null; ui();
+});
+$('plan').addEventListener('click', () => { plan = !plan; pick = sel = null; ui(); });
+$('ton').addEventListener('click', () => { ton = !ton; store('-ton', ton); kopf(); });
+$('los2').addEventListener('click', () => { if (ziel !== null) { S.setzen(); betrete(); } });
+const fzeile = (F, extra = '') => `<div>${icon(F.id)}<p><b>${esc(FAEHIG[F.id].name)}, Stufe ${F.st}</b>${extra}<br>${esc(FAEHIG[F.id].text)}</p></div>`;
+$('beutel').addEventListener('click', () => {
+  const K = KLASSEN[run.klasse], s = [...run.schatz, ...run.fluch];
+  blatt(`<h2>Deine Ausrüstung</h2><div class="liste">${fzeile(run.faeh.off)}${fzeile(run.faeh.def)}<div>${icon('k:' + K.hut)}<p><b>${K.name}</b><br>${esc(K.bonus)}</p></div>${s.map(zeile).join('')}</div>${s.length ? '' : '<p>Schätze findest du in Truhen auf der Karte.</p>'}<div class="reihe"><button class="gross" id="ok">Zurück</button><button id="heim">Zum Startbild</button></div>`); $('ok').onclick = () => { $('decke').hidden = true; }; $('heim').onclick = titel;
+});
+addEventListener('keydown', e => { // Zielen mit Pfeiltasten, Eingabe und Escape
+  if (!zielt) return; const v = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (e.key === 'Escape') { zielt = null; knoepfe(); } else if (e.key === 'Enter' && document.activeElement?.id !== zielt.q) ausloesen();
+  else if (v) { document.activeElement?.blur(); const x = Math.max(0, Math.min(N - 1, zielt.x + v[0])), d = zielt.d + (zielt.side ? -v[1] : v[1]); Object.assign(zielt, zielt.bahn ? { x } : feldMitte({ x, d })); } else return;
+  e.preventDefault();
+});
+addEventListener('keydown', e => { // Weltkarte mit Pfeiltasten
+  if (phase !== 'karte' || !$('decke').hidden || !/^Arrow/.test(e.key)) return; const f = offen(), i = f.indexOf(ziel), d = /Left|Up/.test(e.key) ? -1 : 1;
+  ziel = f[(i + d + f.length + (i < 0 && d < 0 ? 1 : 0)) % f.length]; kartenInfo(); e.preventDefault();
+});
+$('start').addEventListener('click', () => {
+  if (!run.parts.some(p => TYPES[p.type].dmg)) return nope('Du brauchst mindestens eine Waffe!');
+  pick = sel = null; battle = new Battle(run.parts, foe, { star: run.star, level: run.level, mod: kraft(), faeh: run.faeh, rnd: run.tag ? zufall('kampf' + run.leben) : null }); fx = []; acc = 0; phase = 'kampf'; plan = false;
+  zeige('kampf'); zielt = null; knoepfe(); $('uhr').textContent = '0';
+});
+function knoepfe() { // Fähigkeiten im Kampf; beim Zielen wird der Knopf zu „Abbrechen“
+  for (const q of ['off', 'def']) {
+    const F = battle.faeh[q], b = $(q), an = zielt?.q === q; b.disabled = F.n <= 0 || (zielt && !an); b.classList.toggle('zielt', an);
+    b.innerHTML = `${icon(F.id)}<span>${an ? 'Abbrechen' : esc(FAEHIG[F.id].name)}</span>${F.n > 0 && !an ? `<em aria-label="noch ${F.n} mal">${F.n}×</em>` : ''}`; icons(b);
+  }
+  $('zielhilfe').hidden = !zielt; if (zielt) $('zielhilfe').textContent = FAEHIG[battle.faeh[zielt.q].id].ziel + ' Tippe auf die Insel.';
+}
+for (const q of ['off', 'def']) $(q).addEventListener('click', () => {
+  if (phase !== 'kampf' || battle.faeh[q].n <= 0) return;
+  if (zielt) zielt = null;
+  else { const f = FAEHIG[battle.faeh[q].id]; if (f.ziel) { zielt = { q, bahn: f.bahn, side: q === 'off' ? 1 : 0, x: 3, d: 3 }; S.setzen(); } else battle.power(q); }
+  knoepfe();
+});
+function zielAuf(px, py) { // Finger oder Maus -> Zielfeld; knapp neben der Insel zählt der nächste Rand
+  const [a, b] = tileRoh(zielt.side, px, py), rand = v => Math.max(0, Math.min(N - 1, v)); if (a < -2 || b < -2 || a > N + 1 || b > N + 1) return false;
+  Object.assign(zielt, zielt.bahn ? { x: rand(a) } : feldMitte({ x: rand(a), d: rand(b) })); return true;
+}
+function ausloesen() {
+  const { q, x, d } = zielt;
+  if (battle.faeh[q].id === 'aufbau' && !battle.units[0].some(u => u.hp <= 0 && imFeld(u, zielt))) { S.nein(); delete zielt.id; $('zielhilfe').textContent = 'Hier ist nichts zerstört. Wähle ein anderes Feld.'; return; }
+  zielt = null; battle.power(q, { x, d }); knoepfe();
+}
+$('tempo').addEventListener('click', () => { speed = speed === 1 ? 2 : 1; $('tempo').textContent = speed + '×'; });
+
+// Bauen: antippen und setzen, oder ein Bauteil mit dem Finger verschieben
+function setze(typ, t) {
+  const p = { type: typ, x: t.x, d: t.d, st: 1, pop: T };
+  if (run.gratis[typ] > 0) { run.gratis[typ]--; p.gratis = 1; } else run.gold -= TYPES[typ].cost;
+  run.parts.push(p); zuletzt = p; S.setzen(); const [x, y] = at(0, t.x, t.d, 5); puff(x, y, isl[0].s, ['#fff', '#fff8e6'], 6, 60);
+  if (preis(typ) > run.gold) pick = null;
+  sel = null; save(); ui();
+}
+const belegt = t => t && run.parts.find(p => p.x === t.x && p.d === t.d);
+cv.addEventListener('pointerdown', e => {
+  const px = e.clientX, py = e.clientY;
+  if (phase === 'karte') {
+    let best = null, q = 1e9; for (const i of offen()) { const [x, y, s] = kartenOrt(reihe(), i), a = Math.hypot(px - x, (py - y + 20 * s)); if (a < q) { q = a; best = i; } }
+    if (q < Math.max(60, 75 * kartenOrt(0, 1)[2])) { ziel = best; S.setzen(); kartenInfo(); } return;
+  }
+  if (zielt) { if (zielt.id === undefined && zielAuf(px, py)) { zielt.id = e.pointerId; try { cv.setPointerCapture(e.pointerId); } catch { /* egal */ } } return; }
+  if (phase !== 'bau' || drag) return;
+  const t = tileAt(0, px, py), start = o => { if (plan) return; drag = { id: e.pointerId, sx: px, sy: py, px, py, over: null, moved: false, ...o }; try { cv.setPointerCapture(e.pointerId); } catch { /* egal */ } };
+  if (plan) { const q = belegt(t) || hitPart(0, run.parts, px, py); sel = q && q.type !== 'kern' ? { p: q, side: 0 } : null; if (sel) S.setzen(); ui(); return; }
+  if (pick && t && !belegt(t)) { sel = null; return start({ p: { type: pick }, neu: true, moved: true, over: t }); }
+  const own = pick ? belegt(t) : hitPart(0, run.parts, px, py);
+  if (sel && !sel.side && t && !own) { Object.assign(sel.p, t, { pop: T }); S.setzen(); save(); return ui(); }
+  if (own) { pick = null; sel = { p: own, side: 0 }; start({ p: own }); return ui(); }
+  const f = hitPart(1, foe.parts, px, py); pick = null; sel = f ? { p: f, side: 1 } : null; ui();
+});
+cv.addEventListener('pointermove', e => {
+  if (zielt && (zielt.id === undefined || zielt.id === e.pointerId)) { zielAuf(e.clientX, e.clientY); return; }
+  if (!drag || e.pointerId !== drag.id) return;
+  drag.px = e.clientX; drag.py = e.clientY; if (Math.hypot(drag.px - drag.sx, drag.py - drag.sy) > 9) drag.moved = true;
+  drag.over = tileAt(0, drag.px, drag.py);
+});
+const drop = e => {
+  if (zielt && zielt.id === e.pointerId) { if (e.type === 'pointercancel' || !zielAuf(e.clientX, e.clientY)) delete zielt.id; else ausloesen(); return; } // Finger weggezogen: weiter zielen
+  if (!drag || e.pointerId !== drag.id) return; const { p, over, moved, neu } = drag; drag = null;
+  if (neu) { if (over && !belegt(over) && e.type !== 'pointercancel') setze(p.type, over); return; }
+  if (!moved || !over || e.type === 'pointercancel') return;
+  const q = run.parts.find(r => r !== p && r.x === over.x && r.d === over.d); if (q) { q.x = p.x; q.d = p.d; q.pop = T; }
+  p.x = over.x; p.d = over.d; p.pop = T; S.setzen(); save(); ui();
+};
+cv.addEventListener('pointerup', drop); cv.addEventListener('pointercancel', drop);
+
+// ---------- Zwischen den Kämpfen ----------
+function blatt(html, unten) { const d = $('decke'), still = !d.hidden && d.innerHTML; d.className = (unten ? 'start' : '') + (still ? ' still' : ''); $('logo').hidden = !unten; d.hidden = false; d.innerHTML = `<div class="blatt">${html}</div>`; icons(d); d.scrollTop = 0; return d; }
+function ziehe() { // drei Karten; mindestens eine hilft in der aktuellen Welt
+  const wi = weltOf(Math.min(LEVELS, run.level)), pool = run.deck, w = zufall('karten' + run.wahl.rest), gut = mix(WELTEN[wi].gut.filter(t => pool.includes(t)), w)[0] || mix(pool, w)[0], n = kraft().karten;
+  const neu = mix(pool.filter(t => t !== gut && !run.types.includes(t)), w), alt = mix(pool.filter(t => t !== gut && run.types.includes(t)), w);
+  return mix([gut, ...[...neu.slice(0, 2), ...alt, ...neu.slice(2)].slice(0, n - 1)], w);
+}
+function grundText() { // woran die Niederlage lag, mit einem Rat
+  const d = battle.coreDmg[0], src = Object.keys(d).sort((a, b) => d[b] - d[a])[0];
+  const NAME = { blitz: 'das Gewitter', breitseite: 'die Breitseite', kanone: 'Kartoffelkanonen', chili: 'Chili-Spucker', wasser: 'Wasserbomben', huhn: 'Hühner-Katapulte', bienen: 'Bienen', schnee: 'Schneebälle', torte: 'Torten', eier: 'Eier', feuerregen: 'der Feuerregen', atem: 'der Feueratem' };
+  const RAT = { bienen: 'Bienen fliegen durch Blasen. Zerstöre die Bienenkörbe schnell, etwa mit Hühnern.', schnee: 'Stelle Mauern in die Bahn vor deinem Kern.', torte: 'Halte Mauern im Spiel: Torten zielen zuerst auf sie.', eier: 'Viele andere Bauteile lenken die Eier vom Kern ab, Blasen schützen ihn.', feuerregen: 'Eine Wasser-Schleuder löscht Brände, Blasen schützen den Kern.', atem: 'Der Feueratem trifft drei Bahnen auf einmal. Blasen neben dem Kern und mehr Waffen helfen.', blitz: 'Nach 50 Sekunden blitzt es auf beide Kerne. Baue mehr Waffen, damit du schneller bist.', breitseite: 'Steinmauern in jeder Bahn fangen die Breitseite ab.', kanone: 'Stelle Mauern in die Bahn vor deinem Kern.', chili: 'Steinmauern halten Feuer auf, Wasserbomben schalten Chilis aus.', wasser: 'Eine Blasen-Maschine neben dem Kern schützt ihn.', huhn: 'Hühner fliegen über Mauern. Rücke Bauteile vom Kern ab oder schütze ihn mit Blasen.' };
+  return `<p>Deinen Kern haben vor allem <b>${NAME[src] || 'fliegende Geschosse'}</b> erwischt. ${RAT[src] || 'Schütze ihn mit Blasen und mehr Mauern.'}</p>`.replace(/haben vor allem <b>(das|die|der) /, 'hat vor allem <b>$1 ');
+}
+function ergebnis() {
+  if (run.duell) return duellErgebnis();
+  if (battle.over === 'sieg') {
+    S.sieg(); const art = run.karte[run.ort.r][run.ort.c].art, boss = art === 'boss', esel = Math.round(battle.units[0].filter(u => u.type === 'esel' && u.hp > 0).reduce((a, u) => a + 12 * u.mul, 0)), g = reward(run.level, art) + kraft().gold + esel; run.gold += g;
+    if (run.level >= LEVELS) { run.xp += xpFuer(run.level, art); run.punkte += punkteFuer(run.level, art); return abschluss(true, '<p>Drache Donnerschreck ist besiegt und alle sechs Welten sind frei!</p>'); }
+    const herz = boss && run.leben < 3; if (herz) run.leben++; const frei = boss && run.fluch.length; if (boss) run.fluch = [];
+    const d = battle.dmg[0], best = Object.keys(d).filter(k => TYPES[k]).sort((a, b) => d[b] - d[a])[0];
+    run.wahl = { karten: 0, rest: art === 'normal' ? 1 : 2, text: `+${g} Gold${herz ? ' und ein Herz' : ''}!${esel ? ` Davon ${esel} von deinen Goldeseln.` : ''}${frei ? ' Alle Flüche sind verschwunden.' : ''}${best ? ` Dein Held: ${TYPES[best].name} mit ${Math.round(d[best])} Schaden.` : ''}`, boss, elite: art === 'elite' };
+    if (boss) run.tausch = mix(Object.keys(FAEHIG).filter(k => (!FAEHIG[k].klasse || FAEHIG[k].klasse === run.klasse) && k !== run.faeh.off.id && k !== run.faeh.def.id), zufall('tausch')).slice(0, 3);
+    weiter(art); run.wahl.karten = ziehe(); save(); karten();
+  } else {
+    S.verloren(); run.leben--; const grund = grundText();
+    if (run.leben > 0) {
+      run.gold += 20; save(); kopf();
+      blatt(`<h2>Knapp daneben!</h2>${grund}<p>Noch ${run.leben === 1 ? 'ein Leben' : run.leben + ' Leben'}. Deine Festung ist repariert und du bekommst 20 Gold extra.</p><button class="gross" id="weiter">Umbauen</button>`); $('weiter').onclick = bau;
+    } else {
+      kopfAus(); abschluss(false, grund);
+    }
+  }
+}
+const kopfAus = () => { $('leben').innerHTML = [1, 2, 3].map(() => HERZ(0)).join(''); };
+function karten() {
+  kopf(); const w = run.wahl;
+  const d = blatt(`<h2>${w.boss ? 'Boss besiegt!' : w.elite ? 'Elite besiegt!' : 'Gewonnen!'}</h2><p>${esc(w.text)}<br><b>${w.rest > 1 ? 'Wähle zwei Karten, erst die eine:' : 'Wähle eine Karte:'}</b></p><div class="karten n${w.karten.length}">${w.karten.map(t => {
+    const neu = !run.types.includes(t); return `<button data-t="${t}">${icon(t)}<b>${esc(TYPES[t].name.replace('-', '-\u200b'))}</b><em class="${neu ? 'neu' : ''}">${neu ? 'Neu!' : run.star[t] ? `+${run.star[t] * 25} % wird +${run.star[t] * 25 + 25} %` : '+25 % stärker'}</em><span>${esc(TYPES[t].text)}</span></button>`;
+  }).join('')}</div><p style="margin:10px 0 0">Eins davon bekommst du sofort gratis dazu. Verstärkungen gelten für alle Gebäude dieser Art und addieren sich.</p>`);
+  d.querySelectorAll('.karten button').forEach(b => b.onclick = () => {
+    const t = b.dataset.t; if (run.types.includes(t)) { run.star[t] = (run.star[t] || 0) + 1; (run.neuStark ??= []).push(t); } else run.types.push(t);
+    run.gratis[t] = (run.gratis[t] || 0) + 1; S.setzen();
+    if (--w.rest > 0) { w.karten = ziehe(); save(); karten(); } else { run.wahl = null; save(); nachKarten(); }
+  });
+}
+const nachKarten = () => run.tausch ? faehigSheet() : fertig();
+function faehigSheet() { // nach jedem Boss: eine Fähigkeit aufwerten oder austauschen
+  const knopf = (q, id, st, neu) => `<button data-q="${q}" data-id="${id}">${icon(id)}<p><b>${esc(FAEHIG[id].name)}</b> <em class="${neu ? 'neu' : ''}">${neu ? `ersetzt ${esc(FAEHIG[run.faeh[q].id].name)}` : `Stufe ${st} wird Stufe ${st + 1}`}</em><br>${esc(FAEHIG[id].text)}</p></button>`;
+  const d = blatt(`<h2>Fähigkeiten</h2><p>Wähle eins: Werte eine Fähigkeit auf (+${FSTUFE * 100} %) oder tausche sie aus. Die neue übernimmt die Stufe.</p><b>Aufwerten</b><div class="liste wahl">${['off', 'def'].map(q => knopf(q, run.faeh[q].id, run.faeh[q].st)).join('')}</div><b>Austauschen</b><div class="liste wahl">${run.tausch.map(id => knopf(FAEHIG[id].art, id, 0, true)).join('')}</div>`);
+  d.querySelectorAll('.wahl button').forEach(b => b.onclick = () => { const F = run.faeh[b.dataset.q]; if (F.id === b.dataset.id) F.st++; else F.id = b.dataset.id; delete run.tausch; S.schatz(); save(); fertig(); });
+}
+const balken = s => `<div class="xp"><i style="width:${Math.round(100 * s.rest / s.bis)}%"></i><span>Stufe ${s.stufe}: noch ${s.bis - s.rest} Erfahrung</span></div>`;
+function abschluss(sieg, grund) { // Reise zu Ende: Erfahrung gutschreiben, in die Bestenliste eintragen
+  const geschafft = sieg ? LEVELS : run.level - 1, vorher = Profil.stufe().stufe, klassen = REIHENFOLGE.filter(Profil.frei), x = run.xp, pk = run.punkte;
+  const tag = run.tag, id = Profil.neuerLauf({ k: run.klasse, l: geschafft, p: pk, x, t: tag }), jetzt = Profil.stufe();
+  store(ort(run), null); run = null;
+  const neu = Object.keys(AB_STUFE).filter(t => AB_STUFE[t] > vorher && AB_STUFE[t] <= jetzt.stufe), kl = REIHENFOLGE.filter(k => Profil.frei(k) && !klassen.includes(k));
+  if (neu.length || kl.length) S.schatz();
+  blatt(`<h2>${sieg ? 'Du hast das Spiel gewonnen!' : `${geschafft} ${geschafft === 1 ? 'Level' : 'Level'} geschafft!`}</h2>${grund}<p><b class="zahl gross-zahl">${pk.toLocaleString('de-DE')} Punkte</b><br>+${x} Erfahrung${jetzt.stufe > vorher ? `, du bist jetzt Stufe ${jetzt.stufe}!` : ''}</p>${balken(jetzt)}
+    ${kl.length || neu.length ? `<div class="liste">${kl.map(k => `<div class="neu">${icon('k:' + KLASSEN[k].hut)}<p><b>Neue Klasse: ${KLASSEN[k].name}!</b><br>${esc(KLASSEN[k].bonus)}</p></div>`).join('')}${neu.map(t => `<div>${icon(t)}<p><b>Neu für dein Deck: ${esc(TYPES[t].name)}</b><br>${esc(TYPES[t].text)}</p></div>`).join('')}</div>` : ''}
+    <label for="name">Dein Name für die Bestenliste</label><input id="name" maxlength="14" autocomplete="off" value="${esc(Profil.name)}" placeholder="Spitzname"><div class="reihe"><button class="gross" id="weiter">${tag ? 'Vergleichen' : 'Neue Reise'}</button><button id="best">Bestenliste</button></div>`);
+  const merke = () => Profil.benenne(id, $('name').value); $('name').onchange = merke;
+  $('weiter').onclick = () => { merke(); run = altesSpiel(load('-reise')); if (tag) tagesSheet(tag); else klassenSheet(); }; $('best').onclick = () => { merke(); listenSheet(id); };
+}
+function klassenSheet(k = Profil.klasse) {
+  const K = KLASSEN[k], frei = Profil.frei(k), i = REIHENFOLGE.indexOf(k), fehlt = i - Profil.siege(), dk = Profil.deck(k);
+  const d = blatt(`<h2>Wer fliegt los?</h2><div class="klassen">${REIHENFOLGE.map(q => `<button data-k="${q}" class="${q === k ? 'an' : ''} ${Profil.frei(q) ? '' : 'zu'}" aria-pressed="${q === k}">${icon('k:' + KLASSEN[q].hut)}<b>${KLASSEN[q].name}</b></button>`).join('')}</div>
+    <p>${frei ? esc(K.bonus) : `<b>Noch gesperrt.</b> Schaffe ${fehlt === 1 ? 'einmal' : 'noch ' + fehlt + '-mal'} alle 30 Level.`}</p>
+    <div class="liste klein">${[K.off, K.def].map(f => `<div>${icon(f)}<p><b>${esc(FAEHIG[f].name)}</b><br>${esc(FAEHIG[f].text)}</p></div>`).join('')}${[...K.start, ...K.fest].filter(t => TYPES[t].klasse).map(t => `<div>${icon(t)}<p><b>${esc(TYPES[t].name)}</b><br>${esc(TYPES[t].text)}</p></div>`).join('')}</div>
+    ${run ? '<p>Deine laufende Reise endet dann und kommt in die Bestenliste.</p>' : ''}<div class="reihe"><button class="gross" id="flieg" ${frei ? '' : 'disabled'}>Losfliegen!</button><button id="deck" ${frei ? '' : 'disabled'}>Deck (${dk.length} von ${DECK_MAX})</button><button id="zur">Zurück</button></div>`);
+  d.querySelectorAll('.klassen button').forEach(b => b.onclick = () => klassenSheet(b.dataset.k));
+  $('zur').onclick = titel; $('deck').onclick = () => deckSheet(k);
+  $('flieg').onclick = () => { Profil.klasse = k; if (run && run.punkte > 0) Profil.neuerLauf({ k: run.klasse, l: run.level - 1, p: run.punkte, x: run.xp }); run = neueReise(k); fertig(); };
+}
+function deckSheet(k, d = Profil.deck(k), info = '') {
+  const K = KLASSEN[k], fest = [...K.start, ...K.fest], voll = d.length >= DECK_MAX;
+  const b = blatt(`<h2>Deck: ${K.name}</h2><p>Aus diesen Karten wählst du unterwegs. Suche dir ${DECK_MIN} bis ${DECK_MAX} aus: <b>${d.length} gewählt</b></p><p class="dinfo">${info || 'Tippe auf eine Karte, um sie ins Deck zu legen oder herauszunehmen.'}</p>
+    <div class="deck">${fest.map(t => `<div class="fest">${icon(t)}<b>${esc(TYPES[t].name.replace('-', '-\u200b'))}</b><small>immer dabei</small></div>`).join('')}${Profil.auswahl(k).map(t => { const an = d.includes(t), hat = Profil.hat(t); return `<button data-t="${t}" class="${an ? 'an' : ''} ${hat ? '' : 'zu'}" aria-pressed="${an}">${icon(t)}<b>${esc(TYPES[t].name.replace('-', '-\u200b'))}</b><small>${hat ? an ? 'im Deck' : 'dazulegen' : 'ab Stufe ' + AB_STUFE[t]}</small></button>`; }).join('')}</div>
+    <button class="gross" id="ok" ${d.length < DECK_MIN ? 'disabled' : ''}>${d.length < DECK_MIN ? `Noch ${DECK_MIN - d.length} wählen` : 'Deck speichern'}</button>`);
+  b.querySelectorAll('.deck button').forEach(q => q.onclick = () => {
+    const t = q.dataset.t, y = $('decke').scrollTop; let n = d, i = `<b>${esc(TYPES[t].name)}:</b> ${esc(TYPES[t].text)}`;
+    if (!Profil.hat(t)) S.nein(); else if (d.includes(t)) n = d.filter(z => z !== t); else if (voll) { S.nein(); i = '<b>Dein Deck ist voll.</b> Nimm erst eine Karte heraus.'; } else { n = [...d, t]; S.setzen(); }
+    deckSheet(k, n, i); $('decke').scrollTop = y;
+  });
+  $('ok').onclick = () => { Profil.setDeck(k, d); klassenSheet(k); };
+}
+const rang = (e, i, neu) => `<li class="${e.id && e.id === neu ? 'neu' : e.ich ? 'ich' : ''}"><b class="zahl">${i + 1}</b>${icon('k:' + KLASSEN[e.k].hut)}<span><b>${e.ich ? e.n ? esc(e.n) + ' (du)' : 'Du' : esc(e.n || 'Ohne Namen')}</b><br>${KLASSEN[e.k].name}, ${e.l >= LEVELS ? 'alle 30 Level' : `Level ${e.l} geschafft`}</span><b class="zahl">${e.p.toLocaleString('de-DE')}</b></li>`;
+function listenSheet(neu) {
+  if (globalThis.Freunde) return Freunde.liste(neu);
+  const zeig = () => {
+    const l = Profil.liste();
+    blatt(`<h2>Bestenliste</h2>${l.length ? `<ol class="best">${l.map((e, i) => rang(e, i, neu)).join('')}</ol>` : '<p>Noch leer. Deine erste Reise landet hier!</p>'}<button class="gross" id="ok">Zurück</button>`); $('ok').onclick = titel;
+  };
+  zeig(); Profil.ladeListe().then(() => { if (!$('decke').hidden && document.querySelector('.best')) zeig(); });
+}
+// ---------- Reise des Tages ----------
+function tagesSheet(tag = tagHeute()) {
+  const { klasse, deck } = tagesPlan(tag), K = KLASSEN[klasse], offenerLauf = load('-tag'), da = offenerLauf?.tag === tag, fertigL = Profil.tagesLauf(tag);
+  const zeig = () => {
+    const l = Profil.tagesliste(tag), datum = new Date(tag + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+    blatt(`<h2 id="tagessheet">Reise des Tages</h2><p><b>${datum}</b><br>${fertigL ? 'Du hast die heutige Reise schon gespielt. Morgen wartet eine neue!' : 'Heute bekommen alle dieselbe Karte, dieselben Gegner und dieselben Karten zur Auswahl. Du hast nur einen Versuch!'}</p>
+      ${fertigL ? '' : `<div class="deck tagdeck"><div class="fest">${icon('k:' + K.hut)}<b>${K.name}</b></div>${deck.map(t => `<div class="fest">${icon(t)}<b>${esc(TYPES[t].name.replace('-', '-\u200b'))}</b></div>`).join('')}</div>`}
+      ${l.length ? `<ol class="best">${l.map((e, i) => rang(e, i)).join('')}</ol>` : ''}
+      <div class="reihe">${fertigL ? '' : `<button class="gross" id="flieg">${da ? `Weiter (Level ${offenerLauf.level})` : 'Losfliegen!'}</button>`}<button id="ok" class="${fertigL ? 'gross' : ''}">Zurück</button></div>`);
+    $('ok').onclick = titel;
+    if (!fertigL) $('flieg').onclick = () => { if (run) save(); run = da ? offenerLauf : tagesReise(tag); if (da) fortsetzen(); else fertig(); };
+  };
+  zeig(); Profil.ladeListe().then(() => { if (!$('decke').hidden && $('tagessheet')) zeig(); });
+}
+// ---------- Duelle gegen Festungen von Freunden ----------
+function duell(f) { // f = { id, name, burg } oder nichts zum Üben
+  if (run) save(); gegner = f || null; run = load('-duell');
+  if (!run) return duellKlasse();
+  run.types = duellTypen(run.klasse); duellBau();
+}
+function duellKlasse() {
+  const d = blatt(`<h2>Deine Duell-Festung</h2><p>Alle bauen mit ${DUELL.gold} Gold. Freunde können deine Festung angreifen, auch wenn du gerade nicht spielst.</p><b>Wähle eine Klasse:</b><div class="klassen">${REIHENFOLGE.map(q => `<button data-k="${q}" class="${Profil.frei(q) ? '' : 'zu'}" ${Profil.frei(q) ? '' : 'disabled'}>${icon('k:' + KLASSEN[q].hut)}<b>${KLASSEN[q].name}</b></button>`).join('')}</div>${load('-duell') ? '<p>Deine alte Duell-Festung wird dabei abgebaut.</p>' : ''}<br><button id="ok">Zurück</button>`);
+  d.querySelectorAll('.klassen button').forEach(b => b.onclick = () => { run = duellReise(b.dataset.k); duellBau(); }); $('ok').onclick = Freunde.sheet;
+}
+function duellBau() {
+  phase = 'bau'; battle = null; pick = sel = drag = zuletzt = null; fx = []; plan = false;
+  foe = gegner ? burgAlsGegner(gegner.burg, `Festung von ${gegner.name}`) : { ...enemyFor(DUELL.level, 'normal', 7), name: 'Übungsgegner', tip: 'Hier kannst du deine Festung ausprobieren. Tippe auf „Fertig“, dann können Freunde sie angreifen.' };
+  setHimmel(foe.look); zeige('bau'); save(); ui();
+}
+function duellErgebnis() {
+  const sieg = battle.over === 'sieg'; (sieg ? S.sieg : S.verloren)(); if (gegner) { duellAblegen(); Freunde.melde(gegner, sieg); }
+  blatt(`<h2>${sieg ? 'Gewonnen!' : 'Verloren!'}</h2>${sieg ? `<p>${gegner ? `Du hast die Festung von <b>${esc(gegner.name)}</b> besiegt!` : 'Deine Festung hat den Übungsgegner geschafft.'}</p>` : grundText()}<div class="reihe"><button class="gross" id="weiter">Umbauen</button><button id="zuf">Zu den Freunden</button></div>`);
+  $('weiter').onclick = duellBau; $('zuf').onclick = () => { duellAblegen(); Freunde.sheet(); };
+}
+function duellAblegen() { const b = pruefeBurg({ k: run.klasse, parts: run.parts.map(p => ({ ...p, st: p.st || 1 })) }); if (b) Freunde.burg(b); save(); return !!b; }
+$('raus').addEventListener('click', () => {
+  if (!duellAblegen()) return nope('Deine Festung braucht noch mindestens eine Waffe.');
+  blatt(`<h2>Gespeichert!</h2><p>Deine Freunde können deine Duell-Festung jetzt angreifen. Umbauen kannst du sie jederzeit.</p><div class="reihe"><button class="gross" id="ok">Zu den Freunden</button><button id="kl">Klasse wechseln</button></div>`);
+  $('ok').onclick = Freunde.sheet; $('kl').onclick = duellKlasse;
+});
+function fortsetzen() { if (run.wahl) { karte(); karten(); } else if (run.tausch) { karte(); faehigSheet(); } else if (run.ort) bau(); else if (run.pos && run.pos.r === reihe()) truheSheet(); else fertig(); }
+function titel() {
+  if (run) save(); run = altesSpiel(load('-reise')); gegner = null;
+  const heute = tagHeute(), alt = load('-tag');
+  if (alt && alt.tag !== heute) { if (alt.punkte > 0) Profil.neuerLauf({ k: alt.klasse, l: alt.level - 1, p: alt.punkte, x: alt.xp, t: alt.tag }); store('-tag', null); } // der Tag ist vorbei
+  phase = 'start'; $('app').hidden = true; foe = enemyFor(5, 'boss'); battle = null; zielt = null; fx = [];
+  blatt(`<p style="margin-top:0">Baue deine Festung, fliege durch sechs Welten und besiege den Drachen in Level 30!</p>${balken(Profil.stufe())}<div class="reihe">${run ? `<button class="gross" id="weiter">Weiter (Level ${run.level})</button><button id="neu">Neue Reise</button>` : '<button class="gross" id="neu">Losfliegen!</button>'}</div><div class="reihe menue"><button id="tag">Reise des Tages${Profil.tagesLauf(heute) ? '' : '<b class="marke">Neu</b>'}</button><button id="best">Bestenliste</button>${globalThis.Freunde ? `<button id="freunde">Freunde${Freunde.anzahl()}</button>` : ''}</div>`, true);
+  $('neu').onclick = () => klassenSheet(); $('best').onclick = () => listenSheet(); $('tag').onclick = () => tagesSheet();
+  if (globalThis.Freunde) $('freunde').onclick = () => Freunde.sheet();
+  if (run) $('weiter').onclick = fortsetzen;
+}
+run = altesSpiel(run); if (run) setHimmelStill(WELTEN[weltOf(run.level)].look);
+addEventListener('resize', resize); addEventListener('contextmenu', e => e.target === cv && e.preventDefault());
+new ResizeObserver(() => calm && place(1)).observe($('buehne'));
+titel(); resize(); Profil.verbinde(() => { if (phase === 'start' && $('decke').classList.contains('start')) titel(); }); requestAnimationFrame(loop);
+globalThis.Spiel = { oberflaeche: { blatt, icon, esc, S, titel, rang, duell }, get run() { return run; }, get battle() { return battle; }, get phase() { return phase; }, get zielt() { return zielt; }, at, tick, kartenOrt, offen, reihe, bau, karte, set foe(f) { foe = f; } }; // für Tests
+}
