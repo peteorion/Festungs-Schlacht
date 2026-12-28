@@ -7,7 +7,7 @@
 //   geraet/<id>        { h: Prüfwert des Geräte-Schlüssels, code, at }
 //   code/<CODE>        { id }
 //   freund/<id>/<id2>  { st: 'in' | 'out' | 'ok' | 'blk', code, at }   Sicht von id auf id2
-//   auslage/<id>       { top: höchstens zehn Reisen [{ k: Klasse, l: Level, p: Punkte, z: Zeit, r: Härte }],
+//   auslage/<id>       { top: höchstens zehn Reisen [{ k: Klasse, l: Level, p: Punkte, z: Zeit, r: Härte, h: Optionen }],
 //                        tag: Reise des Tages { t: Tag, k, l, p }, burg: Duell-Festung { k, parts, z },
 //                        vor: letzte Festung aus einer früheren Woche, für die Wertung des Turniers }
 //   duell/<id>/<id2>   { n: Angriffe von id auf id2, s: davon besiegte Festungen, z: zuletzt besiegte Fassung }
@@ -32,7 +32,7 @@ const err = (m, status = 400) => Response.json({ err: m }, { status, headers: { 
 // Mehr Punkte als mit lauter Elite-Gegnern und Bossen sind nicht möglich 
 const maxPunkte = l => { let s = 0; for (let i = 1; i <= l; i++) s += punkteFuer(i, i % 5 ? 'elite' : 'boss'); return s; };
 const zahl = (x, max) => Math.max(0, Math.min(max, Math.round(Number(x) || 0)));
-const reise = (e, max = LEVEL_MAX) => { const l = zahl(e.l, max), r = zahl(e.r, HAERTE_MAX); return { k: Object.hasOwn(KLASSEN, e.k) ? e.k : 'bau', l, p: zahl(e.p, Math.ceil(maxPunkte(l) * (1 + .1 * r)) + (r ? 30 : 0)), ...(r ? { r } : {}) }; }; // r = Härte
+const reise = (e, max = LEVEL_MAX) => { const l = zahl(e.l, max), r = zahl(e.r, HAERTE_MAX); return { k: Object.hasOwn(KLASSEN, e.k) ? e.k : 'bau', l, p: zahl(e.p, Math.ceil(maxPunkte(l) * (1 + .1 * r)) + (r ? 30 : 0)), ...(r ? { r } : {}), ...(zahl(e.h, 3) ? { h: zahl(e.h, 3) } : {}) }; }; // r = Härte, h = Optionen für Kinder (1 unsterblich, 2 wachsende Insel)
 const sauber = top => top.slice(0, 10).filter(e => e && typeof e === 'object').map(e => ({ ...reise(e), z: zahl(e.z, Date.now()) })).filter(e => e.p > 0).sort((a, b) => b.p - a.p);
 const tagGilt = t => t === tagHeute() || t === tagHeute(Date.now() - 864e5);
 

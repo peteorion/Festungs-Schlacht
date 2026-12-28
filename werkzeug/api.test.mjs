@@ -124,3 +124,11 @@ test('Turnier: die Festung der Vorwoche bleibt für die Wertung stehen', async (
   const lauf = () => { const k = turnierKampf(burg(1), burg(5), 'x'); while (!k.over) k.step(1 / 60); return [k.over, k.t, k.core(0).hp, k.core(1).hp]; };
   assert.deepEqual(lauf(), lauf());
 });
+
+test('Optionen für Kinder werden gekennzeichnet, wachsende Insel gilt nicht im Duell', async () => {
+  const [a, b] = await paar();
+  await a.ruf('stand', { top: [{ ...reise(500), h: 3 }, { ...reise(400), h: 'x' }] }); const t = (await b.ruf('stand')).freunde[0].top;
+  assert.equal(t[0].h, 3); assert.equal(t[1].h, undefined);
+  assert.equal(globalThis.Regeln.pruefeBurg({ k: 'bau', parts: [...burg().parts, { type: 'holz', x: 3, d: 7, st: 1 }] }), null);
+  const { WUCHS, feldNr } = globalThis.Regeln; assert.equal(new Set(WUCHS.map(f => feldNr(...f))).size, 80); assert.ok(WUCHS.every(([x, d]) => d >= 0 && (x < 0 || x > 6 || d > 6)));
+});

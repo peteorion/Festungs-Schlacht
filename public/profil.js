@@ -10,7 +10,7 @@ let db = null, ich = null, geladen = false, laeuft = false, nochmal = false, fre
 const zahl = (x, max) => Math.max(0, Math.min(max, Math.round(Number(x) || 0)));
 const text = x => String(x ?? '').slice(0, 14);
 // Gespeichertes nie ungeprüft übernehmen
-const sauber = l => ({ n: text(l?.n), k: KLASSEN[l?.k] ? l.k : 'bau', l: zahl(l?.l, LEVEL_MAX), p: zahl(l?.p, 1e6), x: zahl(l?.x, 1e5), z: zahl(l?.z, 1e14), ...(/^20\d\d-\d\d-\d\d$/.test(l?.t) ? { t: l.t } : {}), ...(l?.r > 0 ? { r: zahl(l.r, HAERTE_MAX) } : {}), ...(l?.e ? { e: 1 } : {}) }); // e = Direktstart in den Endlos-Modus, zählt nicht als Sieg über den Drachen; // t = Reise des Tages
+const sauber = l => ({ n: text(l?.n), k: KLASSEN[l?.k] ? l.k : 'bau', l: zahl(l?.l, LEVEL_MAX), p: zahl(l?.p, 1e6), x: zahl(l?.x, 1e5), z: zahl(l?.z, 1e14), ...(/^20\d\d-\d\d-\d\d$/.test(l?.t) ? { t: l.t } : {}), ...(l?.r > 0 ? { r: zahl(l.r, HAERTE_MAX) } : {}), ...(l?.e ? { e: 1 } : {}), ...(zahl(l?.h, 3) ? { h: zahl(l.h, 3) } : {}) }); // h = Optionen, die geholfen haben; // e = Direktstart in den Endlos-Modus, zählt nicht als Sieg über den Drachen; // t = Reise des Tages
 
 function mische(q) { // zwei Stände zusammenführen: Läufe vereinigen, sonst gilt der neuere Stand
   if (!q || typeof q !== 'object') return;

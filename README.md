@@ -40,7 +40,7 @@ Netlify Blobs, Bereich `festungs-schlacht`:
 
 - zufällige Gerätenummer und ein Prüfwert des Geräteschlüssels
 - Freundescode und wer mit wem befreundet ist
-- die zehn besten Reisen (Klasse, Level, Punkte, Zeitpunkt)
+- die zehn besten Reisen (Klasse, Level, Punkte, Zeitpunkt, Härte, benutzte Optionen)
 - die Duell-Festung, dazu die letzte aus einer früheren Woche für die Wertung des Turniers
 - Ergebnis der Reise des Tages und Ausgang der Duelle
 - ein Zähler gegen zu viele Anfragen

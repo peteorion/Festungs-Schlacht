@@ -399,6 +399,23 @@ function deko(c, look, t) {
 function island(c, look, t, figur) {
   const N = Regeln.N, k = N / 5; c.save(); c.scale(k, k); basis(c, look, t, figur, N); c.restore();
 }
+// Angewachsene Felder: L = [x, y, hell, da] auf der Bildebene, da(x, y) sagt, ob ein Nachbar die Kante verdeckt. Erst die Erde, dann die Oberseiten
+function wuchsErde(c, L, look) {
+  const F = LOOK[look], e = 25; c.lineJoin = 'round';
+  for (const [x, y] of L) {
+    const [mx, my] = iso(x, y), h = 46 + ((x * 7 + y * 13) % 3 + 3) % 3 * 9;
+    c.beginPath(); c.moveTo(mx - 50, my); c.lineTo(mx, my + e); c.lineTo(mx, my + e + h); c.quadraticCurveTo(mx - 34, my + e + h * .5, mx - 50, my); c.closePath(); c.fillStyle = F.l; c.fill();
+    c.beginPath(); c.moveTo(mx + 50, my); c.lineTo(mx, my + e); c.lineTo(mx, my + e + h); c.quadraticCurveTo(mx + 34, my + e + h * .5, mx + 50, my); c.closePath(); c.fillStyle = F.r; c.fill();
+    c.beginPath(); c.moveTo(mx - 50, my); c.quadraticCurveTo(mx - 34, my + e + h * .5, mx, my + e + h); c.quadraticCurveTo(mx + 34, my + e + h * .5, mx + 50, my); c.lineWidth = 6; c.strokeStyle = INK; c.stroke();
+  }
+}
+function wuchsOben(c, L, look, da) {
+  const F = LOOK[look], E = [[[-.5, -.5], [.5, -.5], 0, -1], [[.5, -.5], [.5, .5], 1, 0], [[.5, .5], [-.5, .5], 0, 1], [[-.5, .5], [-.5, -.5], -1, 0]];
+  for (const [x, y, hell, neu] of L) { c.beginPath(); for (const [a, b] of [[-.5, -.5], [.5, -.5], [.5, .5], [-.5, .5]]) c.lineTo(...iso(x + a, y + b)); c.closePath(); c.fillStyle = neu ? '#ffe36b' : hell ? F.a : F.b; c.fill(); c.lineWidth = 1; c.strokeStyle = c.fillStyle; c.stroke(); }
+  c.lineCap = 'round'; c.lineWidth = 6; c.strokeStyle = INK; c.beginPath();
+  for (const [x, y] of L) for (const [p, q, a, b] of E) if (!da(x + a, y + b)) { c.moveTo(...iso(x + p[0], y + p[1])); c.lineTo(...iso(x + q[0], y + q[1])); }
+  c.stroke();
+}
 function basis(c, look, t, figur, N) {
   const L = LOOK[look], R = 2.72;
   const l = iso(-R, R), b = iso(R, R), r = iso(R, -R), top = iso(-R, -R);
@@ -606,5 +623,5 @@ function icon(c, id) { // für Karten, Schätze und Listen; Zeichenfläche ist a
   c.save(); c.translate(0, -36); c.scale(1.4, 1.4); ding(c, id); c.restore();
 }
 const figur = (c, id, t) => { c.lineJoin = 'round'; FIGUR[id](c, t); };
-globalThis.Kunst = { loch, huegel, flagge, tier, vorschau, FARBE, mensch, frage, figur, INK, iso, shape, ell, tube, part, shot, island, flame, bubble, eyes, truhe, icon, HIMMEL, LOOK };
+globalThis.Kunst = { wuchsErde, wuchsOben, loch, huegel, flagge, tier, vorschau, FARBE, mensch, frage, figur, INK, iso, shape, ell, tube, part, shot, island, flame, bubble, eyes, truhe, icon, HIMMEL, LOOK };
 })();

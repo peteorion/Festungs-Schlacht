@@ -42,6 +42,15 @@ const breite = p => TYPES[p.type]?.gross ? 2 : 1;
 const mitte = p => ({ x: p.x + (breite(p) - 1) / 2, d: p.d + (breite(p) - 1) / 2 });
 const felder = p => breite(p) === 1 ? [[p.x, p.d]] : [[p.x, p.d], [p.x + 1, p.d], [p.x, p.d + 1], [p.x + 1, p.d + 1]];
 const bahnAbstand = (p, x) => Math.max(0, p.x - x, x - p.x - breite(p) + 1);
+// Wachsende Insel: neue Felder legen sich in Ringen hinten und an den Seiten an, vorn bleibt die Kante zum Gegner.
+// Felder neben den Bahnen (x < 0 oder x >= N) gehören im Kampf zur äußersten Bahn.
+const WUCHS = [1, 2, 3].flatMap(r => { // je Ring erst die hintere Reihe von der Mitte aus, dann abwechselnd beide Seiten nach vorn
+  const h = N - 1 + r, L = [[3, h]]; for (let i = 1; i <= 3 + r; i++) L.push([3 - i, h], [3 + i, h]);
+  for (let d = h - 1; d >= 0; d--) L.push([-r, d], [N - 1 + r, d]); return L;
+}).slice(0, 80);
+const feldNr = (x, d) => x >= 0 && x < N ? x + d * N : 1000 * (x + 50) + d;
+const grenzen = (n = 0) => WUCHS.slice(0, n).reduce((g, [x, d]) => ({ x0: Math.min(g.x0, x), x1: Math.max(g.x1, x), d1: Math.max(g.d1, d) }), { x0: 0, x1: N - 1, d1: N - 1 });
+const spur = x => Math.max(0, Math.min(N - 1, x));
 const PARTS = Object.keys(TYPES).filter(k => k !== 'kern');
 // Erfahrungsstufe, ab der ein Bauteil ins Deck darf. Alles andere ist von Anfang an da.
 const AB_STUFE = { bienen: 2, schnee: 3, magnet: 4, torte: 5, stachel: 6, robo: 7, trampolin: 8, esel: 9 };
@@ -83,7 +92,7 @@ const FAEHIG = {
 // Fähigkeiten mit Zielwahl gehen zweimal je Kampf. Werte je Einsatz; stark wächst mit Welt und Stufe.
 const KRAFT = { riese: 36, hagel: [8, 24], schwarm: [9, 17], feuerwerk: [5, 18], sterne: [3, 48], satellit: 40, wirbel: [4, 12], schild: 300, schildZeit: 10, schildHeil: .4, heilen: .6, aufbau: 4 };
 const imFeld = (u, z) => bahnAbstand(u, z.x) < 2 && Math.max(0, u.d - z.d, z.d - u.d - breite(u) + 1) < 2; // 3 mal 3 Felder um z
-const feldMitte = z => ({ x: Math.max(1, Math.min(N - 2, z.x)), d: Math.max(1, Math.min(N - 2, z.d)) });
+const feldMitte = (z, g = grenzen()) => ({ x: Math.max(g.x0 + 1, Math.min(g.x1 - 1, z.x)), d: Math.max(1, Math.min(g.d1 - 1, z.d)) });
 const FSTUFE = .3; // je Stufe einer Fähigkeit +30 %
 const CH = { H: 'holz', S: 'stein', K: 'kanone', C: 'chili', W: 'wasser', R: 'windrad', B: 'blase', G: 'huhn', M: 'magnet', P: 'stachel', J: 'trampolin', I: 'bienen', E: 'schnee', T: 'torte', O: 'robo', X: 'kern' };
 
@@ -309,10 +318,10 @@ function weltkarte(rnd = Math.random) {
 const near = (a, b) => Math.max(0, b.x - a.x - breite(a) + 1, a.x - b.x - breite(b) + 1) + Math.max(0, b.d - a.d - breite(a) + 1, a.d - b.d - breite(b) + 1) === 1;
 // Vorderstes Ziel in der Bahn; ist die Bahn leer, die nächstgelegene Bahn
 function laneTarget(x, foes) {
-  let best = null, score = 1e9;
+  let best = null, score = 1e9; x = spur(x);
   for (const f of foes) {
     if (f.hp <= 0) continue;
-    const s = bahnAbstand(f, x) * 10 + f.d - (f.type === 'magnet' && Math.abs(f.x - x) < 2 ? 100 : 0); // Magnet zieht an
+    const s = Math.max(0, spur(f.x) - x, x - spur(f.x + breite(f) - 1)) * 10 + f.d - (f.type === 'magnet' && Math.abs(spur(f.x) - x) < 2 ? 100 : 0); // Magnet zieht an
     if (s < score) { score = s; best = f; }
   }
   return best;
@@ -429,6 +438,7 @@ class Battle {
     const F = opt.faeh || { off: { id: 'riese', st: 1 }, def: { id: 'schild', st: 1 } };
     const mal = f => ({ ...f, n: m.eingriffe + (FAEHIG[f.id].ziel ? 1 : 0) });
     this.faeh = { off: mal(F.off), def: mal(F.def) };
+    this.grenzen = [grenzen(opt.wuchs), grenzen()];
     this.dauer = { turbo: 0, zeitlupe: 0, nebel: 0, spiegel: 0 };
     this.wetter = opt.wetter || null; this.haerte = opt.haerte || 0; this.hart = this.haerte > 2 && (foe.art === 'boss' || foe.art === 'elite') ? 1.15 : 1; this.bossTakt = this.haerte > 6 ? .8 : 1;
     this.level = opt.level || 1; this.kraft = foe.kraft; this.bossIn = 6 * this.bossTakt; this.bossN = 0; this.stormIn = 50;
@@ -446,7 +456,7 @@ class Battle {
       foe.parts.map(p => mk(1, p, foe.mul, foe.core)),
     ];
     for (const l of this.units) for (const u of l) { u.nb = l.filter(v => near(u, v)); u.kugeln = u.nb.filter(v => v.type === 'kugel').slice(0, 4 / breite(u)); // ein Wahrzeichen hat acht Nachbarn, nutzt aber höchstens zwei Helfer gleicher Art
-      u.kombi = {}; u.oben = breite(u) === 1 && !!(u.side ? foe.form : opt.form)?.huegel.includes(u.x + u.d * N); }
+      u.kombi = {}; u.oben = breite(u) === 1 && !!(u.side ? foe.form : opt.form)?.huegel.includes(feldNr(u.x, u.d)); }
     for (const s of foe.art === 'duell' ? [0, 1] : [0]) for (const id in KOMBI) for (const u of this.units[s]) if (u.type === KOMBI[id].a) { // nur Spieler kennen Kombinationen
       const da = u.nb.filter(v => v.type === KOMBI[id].b); if (!da.length) continue; u.kombi[id] = da; if (id === 'seifenwall') u.hp = u.max = Math.round(u.max * 1.4);
     }
@@ -525,8 +535,8 @@ class Battle {
     const s = { type, from, to, dmg, t: 0, fly, kraft, feld }; this.shots.push(s); this.emit('schuss', { s });
   }
   dichtestes(side, bahn) { // Feld oder Bahn mit den meisten Bauteilen, falls niemand zielt
-    let best, top = -1; const L = this.alive(side), a = bahn ? 0 : 1;
-    for (let x = a; x < N - a; x++) for (let d = 1; d < (bahn ? 2 : N - 1); d++) { const n = L.reduce((q, g) => q + ((bahn ? !bahnAbstand(g, x) : imFeld(g, { x, d })) ? g.type === 'kern' ? 2.5 : 1 : 0), 0); if (n > top) { top = n; best = { x, d }; } }
+    let best, top = -1; const L = this.alive(side), a = bahn ? 0 : 1, G = this.grenzen[side];
+    for (let x = G.x0 + a; x <= G.x1 - a; x++) for (let d = 1; d < (bahn ? 2 : G.d1); d++) { const n = L.reduce((q, g) => q + ((bahn ? !bahnAbstand(g, x) : imFeld(g, { x, d })) ? g.type === 'kern' ? 2.5 : 1 : 0), 0); if (n > top) { top = n; best = { x, d }; } }
     return best;
   }
   power(slot, ziel) { // slot: 'off' oder 'def', ziel: Mitte des Zielfelds { x, d } oder Bahn { x }
@@ -535,7 +545,7 @@ class Battle {
     const id = F.id, st = (1 + FSTUFE * (F.st - 1)) * this.mod.magie, stark = (1.2 + .4 * weltOf(this.level)) * st; // wächst mit jeder Welt
     const k = this.core(0), foes = this.alive(1), mine = this.alive(0);
     const K = KRAFT[id], side = slot === 'off' ? 1 : 0, bahn = FAEHIG[id].bahn;
-    const z = FAEHIG[id].ziel && (ziel ? bahn ? ziel : feldMitte(ziel) : this.dichtestes(side, bahn)), drin = u => bahn ? !bahnAbstand(u, z.x) : imFeld(u, z);
+    const z = FAEHIG[id].ziel && (ziel ? bahn ? ziel : feldMitte(ziel, this.grenzen[side]) : this.dichtestes(side, bahn)), drin = u => bahn ? !bahnAbstand(u, z.x) : imFeld(u, z);
     const im = z ? this.alive(side).filter(drin) : [], boden = { side, hp: 1, type: 'boden', nb: [], ...z };
     // verteilt n Geschosse gleichmäßig auf das Zielfeld; ohne Gebäude landen sie auf dem Boden
     const regen = (type, [n, dmg], fly) => { const L = this.some(im, 9); for (let i = 0; i < n; i++) this.fire(type, k, L.length ? L[i % L.length] : { ...boden, x: z.x - 1 + i % 3, d: z.d - 1 + Math.floor(i / 3) % 3 }, dmg * stark, fly + i * .09, stark, z); };
@@ -567,7 +577,7 @@ class Battle {
     if (kind === 'eier') for (const to of this.some(mine.filter(u => !TYPES[u.type].wall), 7)) this.fire('eier', k, to, 17 * m, 1.3);
     if (kind === 'frost') for (const to of this.some(mine.filter(u => TYPES[u.type].dmg), 5)) { to.stun = 4; to.eis = 4; this.emit('eis', { u: to }); }
     if (kind === 'zucker') for (const u of this.alive(1)) { this.heal(u, u.max * (u.type === 'kern' ? .04 : .18)); u.bub = Math.max(u.bub, 15 * m); this.emit('heilt', { u }); }
-    if (kind === 'atem') { const x0 = Math.floor(this.rnd() * (N - 2)); for (const u of mine) if (felder(u).some(([x]) => x >= x0 && x < x0 + 3)) this.fire('atem', k, u, (TYPES[u.type].wall ? 26 : 12) * m, .7 + u.d * .06, m); }
+    if (kind === 'atem') { const x0 = Math.floor(this.rnd() * (N - 2)); for (const u of mine) if (felder(u).some(([x]) => spur(x) >= x0 && spur(x) < x0 + 3)) this.fire('atem', k, u, (TYPES[u.type].wall ? 26 : 12) * m, .7 + u.d * .06, m); }
   }
   step(dt) {
     if (this.over) return;
@@ -612,11 +622,11 @@ class Battle {
           let dmg = T.dmg * u.mul; for (const v of u.kugeln) if (v.hp > 0) dmg *= 1 + .3 * v.mul; if (!s) dmg *= this.mod.schaden * (u.type === 'kanone' ? this.mod.kanone : 1); else dmg *= this.hart;
           if (u.oben) dmg *= HUEGEL; dmg *= this.hat(u, 'dampf') ? 1.6 : this.hat(u, 'brennglas') ? 1.35 : this.hat(u, 'enter') ? 1.25 : 1;
           const n = u.type === 'bienen' ? 3 + this.hat(u, 'wirbel') : u.type === 'drohne' ? 2 : 1; let shot = 0;
-          if (u.type === 'dreier') { const foes = this.alive(1 - s); for (const x of [u.x - 1, u.x, u.x + 1]) if (x >= 0 && x < N) { const to = laneTarget(x, foes); if (to) { this.fire('dreier', { ...u, x }, to, dmg, T.fly); shot = 1; } } }
+          if (u.type === 'dreier') { const foes = this.alive(1 - s), b = spur(u.x); for (const x of [b - 1, b, b + 1]) if (x >= 0 && x < N) { const to = laneTarget(x, foes); if (to) { this.fire('dreier', { ...u, x }, to, dmg, T.fly); shot = 1; } } }
           else if (T.gross) {
             const foes = this.alive(1 - s);
             if (u.type === 'sternwarte') { const L = [...foes].sort((a, b) => b.hp - a.hp).slice(0, 3); for (let i = 0; i < 3 && L.length; i++) { this.fire(u.type, u, L[i % L.length], dmg, T.fly + i * .15); shot = 1; } }
-            else for (let i = 0; i < (u.type === 'galeone' ? 2 : 1); i++) for (const x of u.type === 'galeone' ? [u.x - 1, u.x, u.x + 1, u.x + 2] : [u.x, u.x + 1]) { const to = x >= 0 && x < N && laneTarget(x, foes); if (to) { this.fire(u.type, { ...u, x, bahn: x }, to, dmg, T.fly + i * .35); shot = 1; } }
+            else for (let i = 0; i < (u.type === 'galeone' ? 2 : 1); i++) for (const x of (u.type === 'galeone' ? [-1, 0, 1, 2] : [0, 1]).map(q => q + Math.min(N - 2, spur(u.x)))) { const to = x >= 0 && x < N && laneTarget(x, foes); if (to) { this.fire(u.type, { ...u, x, bahn: x }, to, dmg, T.fly + i * .35); shot = 1; } }
           }
           else
           for (let i = 0; i < n; i++) { const to = this.aim(u); if (to) { this.fire(u.type, u, to, dmg, T.fly + i * .15, u.mul); shot = 1; } }
@@ -655,5 +665,5 @@ const woche = t => { const tag = tagHeute(t); return tagVor(tag, (new Date(tag +
 const vorwoche = w => tagVor(w, 7);
 const turnierKampf = (a, b, text, name = '') => new Battle(a.parts, burgAlsGegner(b, name), { level: DUELL.level, mod: mods([], [], a.k), mod2: mods([], [], b.k), rnd: zufallAus(text) });
 
-globalThis.Regeln = { woche, vorwoche, turnierKampf, KOMBI, kombisIn, WETTER, wetterFuer, inselform, HAERTE, HAERTE_MAX, SCHMUCK, pruefeStil, hutVon, GROSS_LEVEL, wahrzeichen, breite, mitte, felder, bahnAbstand, rng, N, LEVELS, LEVEL_MAX, weltBild, festungBauen, START, KURVE, TYPES, PARTS, STUFEN, upCost, worth, SCHATZ, FLUCH, mods, WELTEN, weltOf, FAEHIG, FSTUFE, KRAFT, KLASSEN, REIHENFOLGE, AB_STUFE, SAMMLUNG, START_DECK, DECK_MAX, DECK_MIN, stufeAus, xpFuer, punkteFuer, enemyFor, budgetFor, goldBis, kernHp, reward, weltkarte, zufallAus, mix, tagHeute, tagesPlan, DUELL, duellTeile, burgKosten, pruefeBurg, burgAlsGegner, near, laneTarget, imFeld, feldMitte, Battle };
+globalThis.Regeln = { WUCHS, feldNr, grenzen, woche, vorwoche, turnierKampf, KOMBI, kombisIn, WETTER, wetterFuer, inselform, HAERTE, HAERTE_MAX, SCHMUCK, pruefeStil, hutVon, GROSS_LEVEL, wahrzeichen, breite, mitte, felder, bahnAbstand, rng, N, LEVELS, LEVEL_MAX, weltBild, festungBauen, START, KURVE, TYPES, PARTS, STUFEN, upCost, worth, SCHATZ, FLUCH, mods, WELTEN, weltOf, FAEHIG, FSTUFE, KRAFT, KLASSEN, REIHENFOLGE, AB_STUFE, SAMMLUNG, START_DECK, DECK_MAX, DECK_MIN, stufeAus, xpFuer, punkteFuer, enemyFor, budgetFor, goldBis, kernHp, reward, weltkarte, zufallAus, mix, tagHeute, tagesPlan, DUELL, duellTeile, burgKosten, pruefeBurg, burgAlsGegner, near, laneTarget, imFeld, feldMitte, Battle };
 })();

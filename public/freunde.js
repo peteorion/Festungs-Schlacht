@@ -10,7 +10,7 @@ const merke = () => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catc
 let zuletzt = 0, laeuft = null, fehler = '', offen = null, meldung = '', schlecht = false, sicher = null, tab = 'beste';
 
 const zahl = (x, max) => Math.max(0, Math.min(max, Math.round(Number(x) || 0)));
-const reise = e => ({ k: KLASSEN[e?.k] ? e.k : 'bau', l: zahl(e?.l, LEVEL_MAX), p: zahl(e?.p, 1e6), r: zahl(e?.r, HAERTE_MAX) });
+const reise = e => ({ k: KLASSEN[e?.k] ? e.k : 'bau', l: zahl(e?.l, LEVEL_MAX), p: zahl(e?.p, 1e6), r: zahl(e?.r, HAERTE_MAX), h: zahl(e?.h, 3) });
 const duelle = x => ({ n: zahl(x?.n, 1e6), s: zahl(x?.s, 1e6), z: Number(x?.z) || 0 });
 const fest = b => { const g = pruefeBurg(b); return g && { ...g, z: Number(b.z) || 0 }; };
 const nameVon = f => d.namen[f.id] || f.code;
@@ -34,7 +34,7 @@ function abgleich(anmelden) {
   return laeuft ||= (async () => {
     zuletzt = Date.now();
     if (!d.code) { const r = await ruf('reg'); if (r.err) { fehler = r.err; return; } d.code = r.code; merke(); }
-    const t = tagHeute(), tag = Profil.tagesLauf(t), alles = { top: meine().map(({ k, l, p, z, r }) => ({ k, l, p, z, r })), tag: tag && { t, k: tag.k, l: tag.l, p: tag.p, r: tag.r }, burg: d.burg };
+    const t = tagHeute(), tag = Profil.tagesLauf(t), alles = { top: meine().map(({ k, l, p, z, r, h }) => ({ k, l, p, z, r, h })), tag: tag && { t, k: tag.k, l: tag.l, p: tag.p, r: tag.r }, burg: d.burg };
     const neu = Object.keys(alles).filter(k => alles[k] && JSON.stringify(alles[k]) !== d.oben[k]), stand = Object.fromEntries(neu.map(k => [k, JSON.stringify(alles[k])]));
     let r = await ruf('stand', Object.fromEntries(neu.map(k => [k, alles[k]])));
     if (r.status === 401) { d.code = ''; const n = await ruf('reg'); if (!n.err) { d.code = n.code; r = await ruf('stand', alles); } } // Speicher auf dem Server wurde geleert
@@ -93,7 +93,7 @@ function zeigFreunde() {
     <h3>Freund hinzufügen</h3>
     <div class="neu-freund"><label>Code<input id="fcode" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="BLAU-TIGER-47"></label><label>Name<input id="fname" maxlength="${NAME_MAX}" autocomplete="off" placeholder="Wie heißt er oder sie?"></label><button id="dazu" class="gross">Anfrage schicken</button></div>
     <p class="fmeldung ${schlecht || (!meldung && fehler) ? 'schlecht' : ''}" role="status">${esc(meldung || fehler)}</p>
-    <details class="privat"><summary>Was wird gespeichert?</summary>Auf dem Server liegen nur eine zufällige Gerätenummer, dein Freundescode, wer mit wem befreundet ist, deine zehn besten Reisen und die Reise des Tages (Klasse, Level, Punkte, Zeitpunkt), deine Duell-Festung (für das Turnier auch die aus der Vorwoche) und wie deine Duelle ausgingen. Namen bleiben auf diesem Gerät. Das alles sehen nur angenommene Freunde.</details>
+    <details class="privat"><summary>Was wird gespeichert?</summary>Auf dem Server liegen nur eine zufällige Gerätenummer, dein Freundescode, wer mit wem befreundet ist, deine zehn besten Reisen und die Reise des Tages (Klasse, Level, Punkte, Zeitpunkt, benutzte Optionen), deine Duell-Festung (für das Turnier auch die aus der Vorwoche) und wie deine Duelle ausgingen. Namen bleiben auf diesem Gerät. Das alles sehen nur angenommene Freunde.</details>
     <button class="gross" id="ok">Zurück</button>`, () => {
     $('ok').onclick = () => { gelesen(); zu(titel); };
     $('burg').onclick = () => { gelesen(); zu(() => duell()); };
@@ -130,14 +130,14 @@ function zeigFreunde() {
 
 function liste(neu) { offen = () => zeigListe(neu); zeigListe(neu); frisch(); }
 function zeigListe(neu) {
-  const { esc, titel, rang } = UI(), ja = freunde('ok'), ich = meine().map(e => ({ ...e, ich: 1 }));
+  const { esc, titel, rang, hilfeText } = UI(), ja = freunde('ok'), ich = meine().map(e => ({ ...e, ich: 1 }));
   const andere = ja.map(f => f.top.map(e => ({ ...e, n: nameVon(f) })));
   const beste = !!ja.length && tab === 'beste';
   const l = (beste ? [ich[0], ...andere.map(t => t[0])].filter(Boolean) : [...ich, ...andere.flat()]).sort((a, b) => b.p - a.p).slice(0, beste ? 50 : 20);
   const leer = beste ? ja.filter(f => !f.top.length) : [];
   zeichne(`<h2>Bestenliste</h2>
     ${ja.length ? `<div class="wahl2"><button id="tbeste" class="${beste ? 'an' : ''}" aria-pressed="${beste}">Beste Reise von jedem</button><button id="talle" class="${beste ? '' : 'an'}" aria-pressed="${!beste}">Alle Reisen</button></div>` : ''}
-    ${l.length ? `<ol class="best">${l.map((e, i) => rang(e, i, neu)).join('')}</ol>` : '<p>Noch leer. Deine erste Reise landet hier!</p>'}
+    ${l.length ? `<ol class="best">${l.map((e, i) => rang(e, i, neu)).join('')}</ol>${hilfeText(l)}` : '<p>Noch leer. Deine erste Reise landet hier!</p>'}
     ${leer.length ? `<p>Noch ohne Ergebnis: ${leer.map(f => esc(nameVon(f))).join(', ')}</p>` : ''}
     ${fehler && ja.length ? `<p class="fmeldung schlecht">${esc(fehler)} Du siehst den letzten Stand.</p>` : ''}
     ${ja.length ? '' : '<p>Füge Freunde hinzu, dann stehen ihre Ergebnisse auch hier.</p>'}
